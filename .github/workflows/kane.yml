@@ -15,6 +15,8 @@ name: kane-verify
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       target_url:
@@ -41,11 +43,11 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build app
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         run: bun run build
 
       - name: Start app
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         run: |
           bun run start &
           for i in $(seq 1 60); do
@@ -59,7 +61,7 @@ jobs:
         run: npm install -g @testmuai/kane-cli
 
       - name: Replay committed Kane test (PR build)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           KANE_CLI_USER_AGENT: github-actions-doorknock
         run: |

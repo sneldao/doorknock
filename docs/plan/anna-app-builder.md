@@ -238,3 +238,35 @@ that is the only thing blocking steps 3–4.
 
 Remaining human step: the fresh-install Cloud Agent Tier-3 pass (needs a real
 chat and account quota).
+
+## v0.2.0 — crown jewel (submitted 2026-11-29)
+
+Review candidate **v0.2.0** (`version_id=3070`, app 938, 6 versions total,
+`pending_review` pinned). Answers the latest reviewer UX notes (About +
+multi-screen) plus depth without new host permissions:
+
+- **Stepper:** Ask → Sweep → Brief staged screens with progress; replaces the
+  one-long-screen flow.
+- **TL;DR-first brief:** 60-sec box on top, anchored sections
+  `#tldr #developments #talk #sources` with brief-nav.
+- **About rewrite:** 100-char tagline, 3,127-char description (what you get +
+  how it works 1-2-3).
+- **Library:** upcoming-first sort by `meetingAt`; rows gain a Talk deep link.
+- **Recency + talk track:** source recency stamps, talk-track copy per brief.
+- **Deep links (review-safe):** `window.open_view({view:"main",
+  payload:{focus}})` best-effort + in-page scroll fallback; entry-payload
+  `focus` prefills only, never auto-runs; dynamic `window.set_title`
+  (`Doorknock — {subject}`). No new `ui.host_api` declarations.
+- **Deliberately not shipped:** `chat.append_artifact` / `chat.write_message`
+  are deprecated (`no surface displays`); `conversation.*` / `share.*` need
+  `ui.host_api` declarations and add review surface, so left for a later cut.
+
+Tier-1 green at submit: `npm test` 76 + 33 smoke, `browser-qa` 27/27
+(incl. deep-link case), `anna-app validate --strict` passed. One boot
+regression fixed on the way (`await` in non-async `renderBrief`).
+
+Tier-3 still blocked: full Knock + Source-traced stamp + resume needs hosted
+Anna CU on a default model (dev pool spent, `APP_QUOTA_EXCEEDED`; BYOK Haiku
+ignores natural-phrasing tool calls). Listing screenshots must be re-captured
+from `anna/test/capture-listing.mjs` — the brief layout changed since the
+uploaded set.
