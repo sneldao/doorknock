@@ -88,6 +88,17 @@ test("the library lists saved briefs newest first, excluding the pointer", async
   assert.ok(!lib.some((it) => it.key.endsWith("last")));
 });
 
+test("upcoming meetings sort before past briefs", async () => {
+  const anna = fakeAnna();
+  const past = { ...REQ, meetingAt: "2020-01-01T10:00" };
+  const future = { ...REQ, meetingAt: new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 16) };
+  await saveBrief(anna, { ts: 1700000000000, request: past, briefing: { headline: "past" }, uncertain: [], verdict: {}, sources: [] });
+  await saveBrief(anna, { ts: 1700000100000, request: future, briefing: { headline: "future" }, uncertain: [], verdict: {}, sources: [] });
+  const lib = await listBriefs(anna);
+  assert.equal(lib[0].headline, "future");
+  assert.ok(lib[0].meetingAt.length > 0);
+});
+
 test("an unreadable brief is skipped, the rest of the library still lists", async () => {
   const anna = fakeAnna();
   await saveBrief(anna, { ts: 1700000000000, request: REQ, briefing: { headline: "good" }, uncertain: [], verdict: {}, sources: [] });

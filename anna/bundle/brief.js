@@ -15,6 +15,17 @@ const KIND_LABEL = {
   general: "a general meeting",
 };
 
+// Crown-jewel playbooks: same schema, same CU cost — only the angle changes.
+// The auditor still rejects anything untraceable, so playbooks shape emphasis,
+// never new claims.
+export const KIND_PLAYBOOK = {
+  sales: "Angle for a sales call: lead with pain + incumbent + urgency. Discussion points must include one wedge question and one risk question. Open questions must ask what would block a pilot.",
+  partnership: "Angle for a partnership discussion: lead with what they announced + where you fit. Discussion points must include one fit hypothesis and one exclusivity/overlap check. Open questions must ask who owns partnerships there.",
+  investor: "Angle for an investor meeting: lead with traction signals + risk flags. Discussion points must separate signal from noise. Open questions must ask what they need to believe to say yes.",
+  bizdev: "Angle for business development: lead with motion + timing. Discussion points must include one timing trigger and one stakeholder map question.",
+  general: "Angle for a general meeting: lead with the most meeting-relevant change. Discussion points must be usable with no prior context.",
+};
+
 // Reasoning models bill hidden thinking against max_tokens: 400/3000
 // truncated every call in real runs; 8192 is the documented sync ceiling.
 const PLAN_MAX_TOKENS = 1024;
@@ -107,6 +118,7 @@ export function formatMeetingAt(meetingAt) {
 
 export function buildDraftPrompt(req, rounds, today) {
   const meetingLabel = KIND_LABEL[req.kind] ?? "a meeting";
+  const playbook = KIND_PLAYBOOK[req.kind] ?? KIND_PLAYBOOK.general;
   return [
     `Today's date is ${today}.`,
     `You are writing a one-page pre-meeting briefing for ${meetingLabel} with "${req.subject}", scheduled for ${formatMeetingAt(req.meetingAt)}.${req.notes ? ` Operator context: ${req.notes}.` : ""}`,
@@ -124,6 +136,7 @@ export function buildDraftPrompt(req, rounds, today) {
     `  "discussionPoints": ["<2-6 concrete talking points, 10-280 chars each>"],`,
     `  "openQuestions": ["<2-6 questions to resolve before walking in, 10-280 chars each>"]`,
     `}`,
+    playbook,
     `Rules:`,
     `- keyDevelopments: 1-6 items, only developments whose sources place them in the last 30 days (happenedWithinWindow true).`,
     `- Every sourceUrls entry copied EXACTLY from the transcript above. Never invent or modify a URL.`,

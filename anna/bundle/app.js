@@ -55,7 +55,9 @@ const els = {
   stamp: $("brief-stamp"),
   meta: $("brief-meta"),
   doc: $("brief-doc"),
+  stepper: $("stepper"),
   btnCopy: $("btn-copy"),
+  btnCopyTalk: $("btn-copy-talk"),
   btnAgain: $("btn-again"),
   saveWarn: $("save-warn"),
   btnSaveRetry: $("btn-save-retry"),
@@ -77,6 +79,15 @@ function showScreen(name) {
   for (const [key, el] of Object.entries(els.screens)) {
     el.hidden = key !== name;
   }
+  try {
+    const order = { form: 0, run: 1, brief: 2, error: 0 };
+    const steps = els.stepper?.querySelectorAll(".step") ?? [];
+    steps.forEach((s) => {
+      const key = s.dataset.step;
+      const idx = key === "form" ? 0 : key === "run" ? 1 : 2;
+      s.classList.toggle("active", idx <= (order[name] ?? 0));
+    });
+  } catch { /* stepper is cosmetic */ }
 }
 
 function showError(message, { retry = true } = {}) {
@@ -149,8 +160,33 @@ async function boot() {
 
 // ── entry payload — prefill only, never starts a run ────────────────────
 
+let pendingFocus = null;
+
+function scrollToSection(id) {
+  try {
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+    if (id) history.replaceState?.(null, "", `#${id}`);
+  } catch { /* scroll is cosmetic */ }
+}
+
+async function openTalkView(focus) {
+  // Deep link within the same single-instance window: best-effort host
+  // open_view first (focuses + merges entry_payload on real hosts), then
+  // in-place scroll so fake hosts and older runtimes still land correctly.
+  // chat.append_artifact is intentionally NOT used: deprecated, no surface renders it.
+  try {
+    await anna?.window?.open_view?.({ view: "main", payload: { focus } });
+  } catch { /* older host or single-view fallback */ }
+  scrollToSection(focus);
+}
+
 function applyEntryPayload(payload) {
   if (!payload || typeof payload !== "object") return;
+  if (typeof payload.focus === "string" && ["tldr", "developments", "talk", "sources"].includes(payload.focus)) {
+    pendingFocus = payload.focus;
+    if (!els.screens.brief.hidden && currentBrief) scrollToSection(pendingFocus);
+    else showScreen("form");
+  }
   if (typeof payload.subject === "string") els.subject.value = payload.subject.slice(0, 120);
   if (typeof payload.kind === "string" && MEETING_KINDS.includes(payload.kind)) {
     els.kind.value = payload.kind;
@@ -279,9 +315,27 @@ function wireButtons() {
       () => { /* clipboard may be denied; no-op */ },
     );
   };
+  els.btnCopyTalk.onclick = () => {
+    if (!currentBrief) return;
+    const text = briefAsTalkTrack(currentBrief);
+    navigator.clipboard?.writeText(text).then(
+      () => { els.btnCopyTalk.textContent = "Copied"; setTimeout(() => (els.btnCopyTalk.textContent = "Copy talk track"), 1500); },
+      () => { /* clipboard may be denied; no-op */ },
+    );
+  };
   els.btnLastBrief.onclick = () => {
     if (lastBriefRecord) renderBrief(lastBriefRecord);
   };
+  try {
+    document.querySelectorAll("#brief-nav a").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        const focus = (a.getAttribute("href") || "").replace("#", "");
+        if (!focus) return;
+        e.preventDefault();
+        void openTalkView(focus);
+      });
+    });
+  } catch { /* nav is progressive enhancement */ }
   els.btnExampleShopify.onclick = () => prefillExample("Shopify", "partnership");
   els.btnExampleMonzo.onclick = () => prefillExample("Monzo", "general");
   els.btnSaveRetry.onclick = async () => {
@@ -325,6 +379,10 @@ async function startRun(req, sealedRounds) {
     });
     if (activeRunId !== runId) return;
 
+    const sourceMeta = {};
+    for (const h of (result.rounds ?? []).flatMap((r) => r.hits ?? [])) {
+      if (h?.url && !sourceMeta[h.url]) sourceMeta[h.url] = { title: h.title || h.url, published: h.published || "" };
+    }
     const record = {
       ts: Date.now(),
       request: req,
@@ -332,6 +390,7 @@ async function startRun(req, sealedRounds) {
       uncertain: result.uncertain,
       verdict: result.verdict,
       sources: result.sources,
+      sourceMeta,
     };
     try {
       await saveBrief(anna, record);
@@ -447,6 +506,32 @@ function citedUrls(record) {
   };
 }
 
+function relAge(published) {
+  const t = Date.parse(published || "");
+  if (Number.isNaN(t)) return "";
+  const d = Math.max(0, Math.round((Date.now() - t) / 86400000));
+  if (d <= 0) return "today";
+  if (d === 1) return "1d ago";
+  if (d < 30) return `${d}d ago`;
+  return new Date(t).toLocaleDateString();
+}
+
+function briefAsTalkTrack(record) {
+  const { briefing: b, request } = record;
+  const lines = [
+    `${b.masthead} — ${request?.subject ?? ""}`.trim(),
+    "",
+    "60-SECOND TALK TRACK",
+    b.headline,
+    "",
+    ...b.discussionPoints.slice(0, 3).map((p) => `- ${p}`),
+    "",
+    "ASK",
+    ...b.openQuestions.slice(0, 3).map((q) => `- ${q}`),
+  ];
+  return lines.join("\n");
+}
+
 function renderBrief(record) {
   const { briefing: b, uncertain = [], verdict, sources = [], request } = record;
   const { cited, fetched } = citedUrls(record);
@@ -460,11 +545,22 @@ function renderBrief(record) {
   mast.append(el("span", "mono-label", b.masthead));
   mast.append(el("span", "mono-label", new Date(record.ts).toLocaleDateString()));
   els.doc.append(mast, el("hr", "doc-rule-double"));
+  const tldr = el("section", "tldr");
+  tldr.id = "tldr";
+  tldr.append(el("span", "talk-flag", "60-sec version — read this at the door"));
+  tldr.append(el("h3", "", b.headline));
+  tldr.append(el("p", "dev-soft", b.situation));
+  const talkPreview = el("ul");
+  for (const p of b.discussionPoints.slice(0, 3)) talkPreview.append(el("li", "", p));
+  tldr.append(talkPreview);
+  els.doc.append(tldr);
   els.doc.append(el("h2", "", b.headline));
   els.doc.append(el("p", "", b.situation));
 
   els.doc.append(el("hr", "doc-rule"));
-  els.doc.append(el("span", "mono-label", "Key developments — last 30 days"));
+  const devHead = el("span", "mono-label", "Key developments — last 30 days");
+  devHead.id = "developments";
+  els.doc.append(devHead);
   // [n] markers number the CITED list only — same order, same anchors
   const srcIndex = new Map(cited.map((u, i) => [u, i + 1]));
   b.keyDevelopments.forEach((d, i) => els.doc.append(devCard(d, false, i + 1, srcIndex)));
@@ -477,6 +573,9 @@ function renderBrief(record) {
   }
 
   els.doc.append(el("hr", "doc-rule"));
+  const talkHead = el("span", "mono-label", "Talk track — what to say, what to ask");
+  talkHead.id = "talk";
+  els.doc.append(talkHead);
   const cols = el("div", "brief-cols");
   const c1 = el("div");
   c1.append(el("span", "mono-label", "Discussion points"));
@@ -492,7 +591,10 @@ function renderBrief(record) {
   els.doc.append(cols);
 
   els.doc.append(el("hr", "doc-rule-double"));
-  els.doc.append(el("span", "mono-label", `Cited sources (${cited.length})`));
+  const srcHead = el("span", "mono-label", `Cited sources (${cited.length})`);
+  srcHead.id = "sources";
+  els.doc.append(srcHead);
+  const meta = record.sourceMeta ?? {};
   const ol = el("ol", "src-list");
   cited.forEach((u, i) => {
     const li = el("li");
@@ -502,6 +604,8 @@ function renderBrief(record) {
     a.target = "_blank";
     a.rel = "noreferrer";
     li.append(a);
+    const age = relAge(meta[u]?.published);
+    if (age) li.append(el("span", "src-age", age));
     ol.append(li);
   });
   els.doc.append(ol);
@@ -525,6 +629,15 @@ function renderBrief(record) {
 
   currentBrief = record;
   showScreen("brief");
+  try {
+    const subj = record.request?.subject ? ` — ${record.request.subject}` : "";
+    anna?.window?.set_title?.({ title: `Doorknock${subj}`.slice(0, 80) })?.catch?.(() => {});
+  } catch { /* cosmetic */ }
+  if (pendingFocus) {
+    const f = pendingFocus;
+    pendingFocus = null;
+    scrollToSection(f);
+  }
 }
 
 function briefAsText(record) {
@@ -586,8 +699,10 @@ async function refreshLibrary() {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "textlink";
-      const date = it.ts ? new Date(it.ts).toLocaleDateString() : "";
-      b.textContent = `${it.subject || "Brief"} — ${it.headline.slice(0, 80)}${date ? ` (${date})` : ""}`;
+      const mt = Date.parse(it.meetingAt || "");
+      const isUp = !Number.isNaN(mt) && mt >= Date.now() - 86400000;
+      const date = !Number.isNaN(mt) ? new Date(mt).toLocaleDateString() : (it.ts ? new Date(it.ts).toLocaleDateString() : "");
+      b.textContent = `${isUp ? "● " : ""}${it.subject || "Brief"} — ${it.headline.slice(0, 80)}${date ? ` (${date})` : ""}${it.kind && it.kind !== "general" ? ` · ${it.kind}` : ""}`;
       b.onclick = async () => {
         try {
           const record = await storageGet(anna, it.key);
@@ -595,6 +710,21 @@ async function refreshLibrary() {
         } catch { /* library entry unreadable — stay on the form */ }
       };
       li.append(b);
+      const talk = document.createElement("button");
+      talk.type = "button";
+      talk.className = "textlink talk-link";
+      talk.textContent = "Talk →";
+      talk.setAttribute("aria-label", `Open talk track for ${it.subject || "brief"}`);
+      talk.onclick = async () => {
+        try {
+          const record = await storageGet(anna, it.key);
+          if (record?.briefing?.headline) {
+            renderBrief(record);
+            await openTalkView("talk");
+          }
+        } catch { /* stay on the form */ }
+      };
+      li.append(talk);
       els.libraryList.append(li);
     }
     els.libraryCard.hidden = false;

@@ -8,6 +8,8 @@ import {
   parseQueryPlan,
   planQueries,
   fallbackPlan,
+  buildDraftPrompt,
+  KIND_PLAYBOOK,
   runBriefing,
   PipelineError,
   DraftError,
@@ -160,6 +162,15 @@ test("every failed search call is reported as a search failure, not a spelling p
       && /APP_NOT_GRANTED/.test(e.message) && /not the subject spelling/.test(e.message),
   );
   assert.equal(anna.calls.llm.length, 1); // no draft attempted
+});
+
+test("meeting playbooks tune the draft angle without changing the schema", async () => {
+  const rounds = [{ query: "Acme news", topic: "news", days: 30, hits: [HIT] }];
+  const sales = buildDraftPrompt({ ...REQ, kind: "sales" }, rounds, "2026-11-29");
+  const investor = buildDraftPrompt({ ...REQ, kind: "investor" }, rounds, "2026-11-29");
+  assert.ok(sales.includes(KIND_PLAYBOOK.sales));
+  assert.ok(investor.includes(KIND_PLAYBOOK.investor));
+  assert.notEqual(sales, investor);
 });
 
 test("a partial search failure is distinct from genuinely no results", async () => {

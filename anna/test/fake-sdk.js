@@ -17,7 +17,13 @@ export const AnnaAppRuntime = {
     if (boot.fail) throw new Error("startup fail injected");
     const listeners = {};
     return {
-      window: { set_title: async () => ({ ok: true }) },
+      window: {
+        set_title: async () => ({ ok: true }),
+        open_view: async () => ({ ok: true, result: { window_uuid: "fake-wid" } }),
+      },
+      chat: {
+        append_artifact: async () => ({ ok: true, result: { artifact_id: "fake-artifact" } }),
+      },
       storage: {
         get: async (args) => {
           // ?poison=checkpoint returns a checkpoint-shaped value that throws

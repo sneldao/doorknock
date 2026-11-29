@@ -5,15 +5,7 @@ subject + meeting time → host `web.search` 30-day sweep → `llm.complete`
 draft → the deterministic auditor gate → a saved, source-audited one-page
 briefing.
 
-**Status:** PENDING_REVIEW — v0.1.4 (`version_id=2906`) submitted for review
-2026-11-24, app id 938. v0.1.2 (`version_id=2902`) held the listing fixes,
-v0.1.3 (`version_id=2905`) the app-open prompt and inline validation, and
-v0.1.4 reports search failures honestly ("Resubmission" 5–8). The prior build, v0.1.1 (`version_id=2399`), was
-rejected on three findings: (1) listing missing logo + screenshots, (2)
-external data sources need clarification, (3) analysis flow errored and could
-not complete. v0.1.2 answers all three (see "Resubmission" below); the review
-round is pinned to that cut, so any later cut needs a fresh `submit-review`. Program context and checklist:
-`../docs/plan/anna-app-builder.md`.
+**Status:** READY — v0.2.0 staged locally, not yet submitted (app id 938). PENDING_REVIEW is still v0.1.4 (`version_id=2906`) from 2026-11-24; v0.1.2 (`version_id=2902`) held the listing fixes, v0.1.3 (`version_id=2905`) the app-open prompt and inline validation, v0.1.4 reports search failures honestly ("Resubmission" 5–8). v0.2.0 answers the latest reviewer UX notes (About + multi-screen) plus crown-jewel depth: stepper, 60-sec TL;DR, meeting playbooks, upcoming-first library, source recency, talk-track copy, and `window.open_view` deep links (`#tldr #developments #talk #sources`). Any cut after v0.1.4 needs a fresh `submit-review`. Program context and checklist: `../docs/plan/anna-app-builder.md`.
 
 ## Layout
 

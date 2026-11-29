@@ -88,8 +88,8 @@ export async function saveBrief(anna, record) {
   return key;
 }
 
-/** Newest-first library of saved briefs (cap 20). Never throws — a
- *  library failure must not block the form. */
+/** Library of saved briefs (cap 20): upcoming meetings first, then newest.
+ *  Never throws — a library failure must not block the form. */
 export async function listBriefs(anna, limit = 20) {
   try {
     const keys = (await storageList(anna, BRIEF_PREFIX))
@@ -102,17 +102,33 @@ export async function listBriefs(anna, limit = 20) {
       try {
         const record = await storageGet(anna, key);
         if (isObj(record) && isObj(record.briefing) && str(record.briefing.headline, 500)) {
+          const req = isObj(record.request) ? record.request : {};
           out.push({
             key,
             ts: typeof record.ts === "number" ? record.ts : 0,
-            subject: isObj(record.request) && typeof record.request.subject === "string"
-              ? record.request.subject
-              : "",
+            subject: typeof req.subject === "string" ? req.subject : "",
             headline: record.briefing.headline,
+            meetingAt: typeof req.meetingAt === "string" ? req.meetingAt : "",
+            kind: typeof req.kind === "string" ? req.kind : "general",
           });
         }
       } catch { /* one unreadable brief hides, the rest show */ }
     }
+    const now = Date.now();
+    const timeOf = (m) => {
+      const t = Date.parse(m || "");
+      return Number.isNaN(t) ? null : t;
+    };
+    out.sort((a, b) => {
+      const ta = timeOf(a.meetingAt);
+      const tb = timeOf(b.meetingAt);
+      const aUp = ta != null && ta >= now - 86400000;
+      const bUp = tb != null && tb >= now - 86400000;
+      if (aUp && bUp) return ta - tb;
+      if (aUp) return -1;
+      if (bUp) return 1;
+      return b.ts - a.ts;
+    });
     return out;
   } catch {
     return [];

@@ -208,6 +208,26 @@ try {
     await waitScreen("screen-brief");
   });
 
+  await ok("crown jewel: stepper + 60-sec TL;DR + talk-track + source recency", async () => {
+    await fresh();
+    await seed([{ text: PLAN }, { text: GOOD }]);
+    await waitScreen("screen-form");
+    assert.equal(await ev('document.querySelectorAll("#stepper .step").length'), 3);
+    assert.ok((await ev('document.getElementById("stepper").textContent')).includes("Brief"));
+    await fillForm();
+    await submit();
+    await waitScreen("screen-brief", 80);
+    assert.equal(await ev('document.getElementById("tldr").hidden'), false);
+    assert.ok((await ev('document.getElementById("tldr").textContent')).includes("60-sec"));
+    assert.equal(await ev('document.querySelectorAll("#brief-nav a").length'), 4);
+    assert.equal(await ev('document.getElementById("btn-copy-talk").hidden'), false);
+    await ev('document.getElementById("btn-copy-talk").click()');
+    await sleep(300);
+    const doc = await ev('document.getElementById("brief-doc").textContent');
+    assert.ok(doc.includes("Discussion points"));
+    assert.ok(doc.includes("Cited sources (2)"));
+  });
+
   await ok("reload mid-draft -> resume banner -> resume makes zero new searches", async () => {
     await fresh();
     await seed([{ text: PLAN }, { hang: true }]);
@@ -228,6 +248,36 @@ try {
     await ev('document.getElementById("btn-resume").click()');
     await waitScreen("screen-brief", 80);
     assert.equal((await post("/__dump")).searchCalls.length, 4, "resume paid no new search");
+  });
+
+  await ok("deep link: brief-nav Talk + library Talk land on #talk, title follows subject", async () => {
+    await fresh();
+    await seed([{ text: PLAN }, { text: GOOD }]);
+    await waitScreen("screen-form");
+    await fillForm();
+    await submit();
+    await waitScreen("screen-brief", 80);
+    assert.ok((await ev('document.querySelectorAll("#brief-nav a").length')) >= 4);
+    await ev('document.querySelector(\'#brief-nav a[href="#talk"]\').click()');
+    await sleep(600);
+    assert.ok((await ev('location.hash')) === "#talk");
+    await post("/__reset");
+    await seed([{ text: PLAN }, { text: GOOD }]);
+    await cli("open", "about:blank");
+    await sleep(300);
+    await cli("open", BASE);
+    await waitScreen("screen-form", 80);
+    await fillForm();
+    await submit();
+    await waitScreen("screen-brief", 80);
+    await cli("reload");
+    await sleep(2000);
+    await waitScreen("screen-form", 80);
+    assert.ok((await ev('document.querySelectorAll("#library-list .talk-link").length')) >= 1);
+    await ev('document.querySelector("#library-list .talk-link").click()');
+    await waitScreen("screen-brief", 80);
+    assert.ok((await ev('location.hash')) === "#talk");
+    assert.ok((await ev('document.getElementById("brief-doc").textContent')).includes("Talk track"));
   });
 
   await ok("Start over clears the checkpoint", async () => {

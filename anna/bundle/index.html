@@ -23,6 +23,13 @@
     </div>
 
     <main id="root" hidden>
+      <nav id="stepper" class="stepper" aria-label="Progress">
+        <span class="step" data-step="form"><b>1</b> Ask</span>
+        <span class="step-sep" aria-hidden="true">→</span>
+        <span class="step" data-step="run"><b>2</b> Sweep</span>
+        <span class="step-sep" aria-hidden="true">→</span>
+        <span class="step" data-step="brief"><b>3</b> Brief</span>
+      </nav>
       <div id="resume-banner" class="resume-banner" hidden>
         <p id="resume-text"></p>
         <div class="resume-actions">
@@ -111,9 +118,16 @@
           <span id="brief-meta" class="mono-label"></span>
           <span class="brief-buttons">
             <button id="btn-copy" type="button" class="knock small">Copy as text</button>
+            <button id="btn-copy-talk" type="button" class="knock small">Copy talk track</button>
             <button id="btn-again" type="button" class="knock small">Another knock</button>
           </span>
         </div>
+        <nav id="brief-nav" class="brief-nav" aria-label="Brief sections">
+          <a href="#tldr">60-sec</a>
+          <a href="#developments">Developments</a>
+          <a href="#talk">Talk track</a>
+          <a href="#sources">Sources</a>
+        </nav>
         <p class="hint" id="save-warn" hidden>
           This brief could not be saved to your library — it is only on screen.
           <button id="btn-save-retry" type="button" class="textlink">Retry save</button>

@@ -43,7 +43,13 @@ export function fakeAnna({ search, llm } = {}) {
         return llm ? llm(req) : { content: { type: "text", text: "{}" }, stopReason: "endTurn" };
       },
     },
-    window: { set_title: async () => ({}) },
+    window: {
+      set_title: async () => ({}),
+      open_view: async () => ({ window_uuid: "fake-wid" }),
+    },
+    chat: {
+      append_artifact: async () => ({ artifact_id: "fake-artifact" }),
+    },
     entryPayload: null,
     on: () => {},
   };
