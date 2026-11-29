@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Briefing, Development, GateVerdict, KaneVerdict, RunEvent } from "@/lib/types";
+import type { Briefing, Development, GateVerdict, KaneVerdict, RunEvent, SourceMeta } from "@/lib/types";
+import type { RunSummary } from "@/lib/runs";
 
 type Phase = "form" | "running" | "brief";
 
@@ -24,6 +25,8 @@ export default function Page() {
   const [uncertain, setUncertain] = useState<Development[]>([]);
   const [gate, setGate] = useState<GateVerdict | null>(null);
   const [sources, setSources] = useState<string[]>([]);
+  const [sourceMeta, setSourceMeta] = useState<SourceMeta[]>([]);
+  const [library, setLibrary] = useState<RunSummary[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [verifyEvents, setVerifyEvents] = useState<RunEvent[]>([]);
   const [verifying, setVerifying] = useState(false);
@@ -47,7 +50,7 @@ export default function Page() {
           setRunId(j.id);
           setPhase("brief");
         } else {
-          setError("That run has expired — finished runs are kept for 30 minutes.");
+          setError("That run has expired — finished runs are kept for 24 hours.");
         }
       })
       .catch(() => setError("Could not load that run."));
@@ -85,8 +88,32 @@ export default function Page() {
     setUncertain(j.uncertain ?? []);
     setGate(j.gate);
     setSources(j.sources ?? []);
+    setSourceMeta(j.sourceMeta ?? []);
     setRunId(j.id);
+    setKaneVerdict(null);
+    setKaneTestUrl(null);
+    setVerifyEvents([]);
   }
+
+  // Desk library: finished runs, upcoming meetings first.
+  useEffect(() => {
+    if (phase !== "form") return;
+    fetch("/api/runs")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.runs) setLibrary(j.runs);
+      })
+      .catch(() => {});
+  }, [phase]);
+
+  // Deep links (?run=<id>#talk): the brief loads async, so scroll after render.
+  useEffect(() => {
+    if (phase !== "brief" || !briefing) return;
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const el = document.getElementById(hash);
+    if (el) el.scrollIntoView({ block: "start" });
+  }, [phase, briefing]);
 
   async function knock(e: React.FormEvent) {
     e.preventDefault();
@@ -124,6 +151,7 @@ export default function Page() {
           setBriefing(ev.briefing);
           setUncertain(ev.uncertain ?? []);
           setGate(ev.gate);
+          setSourceMeta(ev.sourceMeta ?? []);
           setRunId(ev.runId ?? null);
           setKaneVerdict(null);
           setKaneTestUrl(null);
@@ -292,6 +320,32 @@ export default function Page() {
         </form>
       )}
 
+      {/* desk library */}
+      {phase === "form" && library.length > 0 && (
+        <section className="no-print pb-16">
+          <hr className="doc-rule-double" />
+          <span className="mono-label">Desk library — upcoming meetings first</span>
+          <div className="mt-3 grid gap-3">
+            {library.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => void loadRun(r.id)}
+                className="dev-card text-left"
+              >
+                <p className="!text-[14.5px] font-semibold">
+                  {r.subject}
+                  <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-ink-soft)]">
+                    {formatMeetingAtLocal(r.meetingAt)} · {r.kind} · grounding {(r.score * 100).toFixed(0)}%
+                  </span>
+                </p>
+                <p className="!text-[13px] mt-1 text-[var(--color-ink-soft)]">{r.headline}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* live run */}
       {phase === "running" && (
         <section className="no-print pt-9 pb-16">
@@ -389,6 +443,7 @@ export default function Page() {
             briefing={briefing}
             uncertain={uncertain}
             sources={sources}
+            sourceMeta={sourceMeta}
             kane={kaneVerdict}
             kaneTestUrl={kaneTestUrl}
           />
@@ -520,12 +575,14 @@ function BriefDoc({
   briefing,
   uncertain,
   sources,
+  sourceMeta,
   kane,
   kaneTestUrl,
 }: {
   briefing: Briefing;
   uncertain: Development[];
   sources: string[];
+  sourceMeta: SourceMeta[];
   kane: KaneVerdict | null;
   kaneTestUrl: string | null;
 }) {
@@ -534,6 +591,20 @@ function BriefDoc({
     month: "long",
     day: "numeric",
   });
+  const metaByUrl = new Map(sourceMeta.map((m) => [m.url.trim().toLowerCase(), m]));
+  const recencyOf = (url: string): string | null => {
+    const m = metaByUrl.get(url.trim().toLowerCase());
+    return m ? recencyLabel(m.published) : null;
+  };
+  const devRecency = (d: Development): string | null => {
+    for (const u of d.sourceUrls) {
+      const r = recencyOf(u);
+      if (r) return r;
+    }
+    return null;
+  };
+  const tldr = briefing.tldr ?? `${briefing.headline} ${briefing.discussionPoints[0] ?? ""}`.trim();
+  const talkTrack = briefing.talkTrack ?? briefing.discussionPoints.slice(0, 3);
   return (
     <article className="brief-doc mt-6 mb-6 px-7 sm:px-10 py-9">
       <div className="flex justify-between items-baseline">
@@ -541,28 +612,50 @@ function BriefDoc({
         <span className="mono-label">{now}</span>
       </div>
       <hr className="doc-rule-double mt-3 mb-5" />
+      <nav className="no-print mb-5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--color-ink-soft)]">
+        <a className="underline decoration-dotted" href="#tldr">60-sec</a>
+        <a className="underline decoration-dotted" href="#developments">Developments</a>
+        <a className="underline decoration-dotted" href="#talk">Talk track</a>
+        <a className="underline decoration-dotted" href="#sources">Sources</a>
+      </nav>
       <h2>{briefing.headline}</h2>
       <p className="mt-3">{briefing.situation}</p>
 
+      <div id="tldr" className="mt-5 border-l-[3px] border-[var(--color-verified)] pl-4 scroll-mt-24">
+        <span className="mono-label">60-second brief</span>
+        <p className="mt-1 !text-[14.5px] font-medium leading-relaxed">{tldr}</p>
+      </div>
+
       <hr className="doc-rule my-6" />
-      <span className="mono-label">Key developments — last 30 days</span>
+      <span id="developments" className="mono-label scroll-mt-24">Key developments — last 30 days</span>
       <div className="mt-3 grid gap-3">
-        {briefing.keyDevelopments.map((d, i) => (
-          <div key={i} className="dev-card">
-            <p className="!text-[14.5px] font-semibold">{d.headline}</p>
-            <p className="!text-[13.5px] mt-1 text-[var(--color-ink-soft)]">{d.summary}</p>
-            <p className="!text-[13px] mt-1 italic text-[var(--color-ink-soft)]">
-              Why it matters: {d.whyItMatters}
-            </p>
-            <p className="mt-2 mb-1">
-              {d.sourceUrls.map((u) => (
-                <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-3">
-                  {hostOf(u)}
-                </a>
-              ))}
-            </p>
-          </div>
-        ))}
+        {briefing.keyDevelopments.map((d, i) => {
+          const recency = devRecency(d);
+          return (
+            <div key={i} className="dev-card">
+              <p className="!text-[14.5px] font-semibold">
+                {d.headline}
+                {recency && (
+                  <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-ink-soft)]">
+                    · {recency}
+                  </span>
+                )}
+              </p>
+              <p className="!text-[13.5px] mt-1 text-[var(--color-ink-soft)]">{d.summary}</p>
+              <p className="!text-[13px] mt-1 italic text-[var(--color-ink-soft)]">
+                Why it matters: {d.whyItMatters}
+              </p>
+              <p className="mt-2 mb-1">
+                {d.sourceUrls.map((u) => (
+                  <a key={u} href={u} target="_blank" rel="noreferrer" className="mr-3">
+                    {hostOf(u)}
+                    {recencyOf(u) && <span className="font-mono text-[11px]"> · {recencyOf(u)}</span>}
+                  </a>
+                ))}
+              </p>
+            </div>
+          );
+        })}
       </div>
 
       {uncertain.length > 0 && (
@@ -581,6 +674,14 @@ function BriefDoc({
           </div>
         </>
       )}
+
+      <hr className="doc-rule my-6" />
+      <span id="talk" className="mono-label scroll-mt-24">Talk track — the first minute</span>
+      <ol className="mt-2 list-decimal pl-5 text-[14px] leading-relaxed">
+        {talkTrack.map((line, i) => (
+          <li key={i} className="mb-1.5">{line}</li>
+        ))}
+      </ol>
 
       <hr className="doc-rule my-6" />
       <div className="grid gap-6 sm:grid-cols-2">
@@ -618,16 +719,48 @@ function BriefDoc({
       )}
 
       <hr className="doc-rule-double my-6" />
-      <span className="mono-label">Sources ({sources.length})</span>
+      <span id="sources" className="mono-label scroll-mt-24">Sources ({sources.length})</span>
       <ol className="mt-2 list-decimal pl-5 font-mono text-[10.5px] leading-relaxed text-[var(--color-ink-soft)]">
         {sources.map((u) => (
           <li key={u} className="mb-0.5">
-            {hostOf(u)} — <a href={u} className="underline decoration-dotted" target="_blank" rel="noreferrer">{u}</a>
+            {hostOf(u)}
+            {recencyOf(u) && <span> · {recencyOf(u)}</span>}
+            {metaByUrl.get(u.trim().toLowerCase())?.title && (
+              <span> — {metaByUrl.get(u.trim().toLowerCase())?.title}</span>
+            )}
+            {" — "}<a href={u} className="underline decoration-dotted" target="_blank" rel="noreferrer">{u}</a>
           </li>
         ))}
       </ol>
     </article>
   );
+}
+
+/** "2026-11-20" / ISO -> "3d ago"; today/yesterday named; unparseable -> null. */
+function recencyLabel(published?: string): string | null {
+  if (!published) return null;
+  const t = new Date(published).getTime();
+  if (Number.isNaN(t)) return null;
+  const days = Math.max(0, Math.round((Date.now() - t) / 86400000));
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days}d ago`;
+  return new Date(published).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function formatMeetingAtLocal(meetingAt: string): string {
+  const d = new Date(meetingAt);
+  if (Number.isNaN(d.getTime())) return meetingAt;
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function hostOf(u: string): string {

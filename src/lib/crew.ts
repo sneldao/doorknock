@@ -19,6 +19,7 @@ import {
   type GateVerdict,
   type RunEvent,
   type SearchRound,
+  type SourceMeta,
 } from "./types";
 
 const KIND_LABEL: Record<string, string> = {
@@ -27,6 +28,21 @@ const KIND_LABEL: Record<string, string> = {
   investor: "an investor meeting",
   bizdev: "a business development conversation",
   general: "a general meeting",
+};
+
+// Meeting-kind playbooks: how discussion points, open questions and the talk
+// track should lean for each kind of meeting. Prompt-only — no new agents.
+const KIND_PLAYBOOK: Record<string, string> = {
+  sales:
+    "Sales call: discussionPoints should probe budget, authority, need and timeline; openQuestions should surface the buying process and competing options; the talkTrack opens with the customer's most legible recent win.",
+  partnership:
+    "Partnership discussion: discussionPoints should probe strategic fit, joint value and each side's contribution; openQuestions should surface decision-makers, success metrics and what a pilot looks like; the talkTrack opens by naming why now is the moment to partner.",
+  investor:
+    "Investor meeting: discussionPoints should probe traction, moat and use of funds; openQuestions should surface valuation expectations, timeline and what could kill the deal; the talkTrack opens with the single strongest proof point.",
+  bizdev:
+    "Business development conversation: discussionPoints should probe shared customers, channels and commercial shape; openQuestions should surface who decides, what good looks like in 90 days, and blockers; the talkTrack opens with the overlap both sides already have.",
+  general:
+    "General meeting: discussionPoints should establish context and mutual interest; openQuestions should surface goals and next steps; the talkTrack opens with the most newsworthy recent development.",
 };
 
 const AGENTS = {
@@ -64,9 +80,25 @@ export interface RunResult {
   uncertain: Development[];
   gate: GateVerdict;
   sources: string[];
+  sourceMeta: SourceMeta[];
   rounds: SearchRound[];
   context: string;
   today: string;
+}
+
+/** Collapse the sweep transcript to one row per URL for recency stamps. */
+function buildSourceMeta(rounds: SearchRound[]): SourceMeta[] {
+  const seen = new Set<string>();
+  const meta: SourceMeta[] = [];
+  for (const r of rounds) {
+    for (const h of r.hits) {
+      const key = h.url.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      meta.push({ url: h.url, title: h.title, ...(h.published ? { published: h.published } : {}) });
+    }
+  }
+  return meta;
 }
 
 export async function runBriefing(
@@ -175,6 +207,9 @@ export async function runBriefing(
     `- headline: the single most meeting-relevant line, one sentence.`,
     `- situation: two-to-four sentences situating the reader.`,
     `- discussionPoints: 2-6 concrete talking points for the meeting.`,
+    `- tldr: two-to-three sentences, 60-second read — the headline plus what changed and what to do about it.`,
+    `- talkTrack: 2-5 short spoken lines — what to actually say in the first minute, in plain speech, each under ~25 words.`,
+    `- ${KIND_PLAYBOOK[req.kind] ?? KIND_PLAYBOOK.general}`,
     `- Use no number, amount, percentage or date that is not in the developments, the background, or the meeting details above — the auditor rejects unsupported figures.`,
     `- Name no person, company or product that is not in the developments, the background, or the meeting details above.`,
     `- Do not restate today's date or the meeting time in the brief — the reader knows them.`,
@@ -227,12 +262,15 @@ export async function runBriefing(
     ...(uncertain.length ? { uncertain } : {}),
   };
 
+  const sourceMeta = buildSourceMeta(rounds);
+
   onResult?.({
     request: req,
     briefing: briefingWithRepair as Briefing,
     uncertain,
     gate: verdict,
     sources: [...transcriptUrls(rounds)],
+    sourceMeta,
     rounds,
     context,
     today,
@@ -244,6 +282,7 @@ export async function runBriefing(
     uncertain,
     gate: verdict,
     sources: [...transcriptUrls(rounds)],
+    sourceMeta,
   });
 }
 

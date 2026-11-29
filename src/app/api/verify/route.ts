@@ -151,6 +151,7 @@ export async function POST(req: Request): Promise<Response> {
             uncertain: fixed.uncertain,
             gate,
             sources: run.sources,
+            sourceMeta: run.sourceMeta ?? [],
             rounds: run.rounds,
             context: run.context,
             today: run.today,

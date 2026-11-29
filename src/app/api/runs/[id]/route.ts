@@ -20,5 +20,6 @@ export async function GET(
     uncertain: run.uncertain,
     gate: run.gate,
     sources: run.sources,
+    sourceMeta: run.sourceMeta ?? [],
   });
 }

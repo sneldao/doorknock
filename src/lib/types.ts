@@ -74,8 +74,21 @@ export const BriefingSchema = z.object({
   keyDevelopments: z.array(DevelopmentSchema).min(1).transform((a) => a.slice(0, 6)),
   discussionPoints: z.array(z.string().trim().min(10).max(280)).min(2).transform((a) => a.slice(0, 6)),
   openQuestions: z.array(z.string().trim().min(10).max(280)).min(2).transform((a) => a.slice(0, 6)),
+  // 60-second read: two-to-three sentences a reader can absorb on the way in.
+  // Optional so older artifacts and hand-built fixtures keep parsing.
+  tldr: z.string().trim().min(20).max(500).optional(),
+  // What to actually say first: 2-5 short spoken lines for the door.
+  talkTrack: z.array(z.string().trim().min(10).max(280)).min(2).max(5).optional(),
 });
 export type Briefing = z.infer<typeof BriefingSchema>;
+
+// ── Source recency (display-only) ────────────────────────────────────────────
+
+export interface SourceMeta {
+  url: string;
+  title: string;
+  published?: string; // raw published_date from Tavily, best-effort
+}
 
 // ── Gate (deterministic) ────────────────────────────────────────────────────
 
@@ -150,6 +163,8 @@ export type RunEvent =
       uncertain: Development[];
       gate: GateVerdict;
       sources: string[];
+      /** Per-source title + published date for recency stamps. */
+      sourceMeta: SourceMeta[];
     }
   | { type: "kane"; attempt: number; verdict: KaneVerdict }
   | { type: "verifyDone"; runId: string; verdict: KaneVerdict; repairs: number }
