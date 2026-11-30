@@ -8,6 +8,17 @@ Doorknock is a pre-meeting briefing agent. Tell it who you're meeting (a company
 
 **Live:** https://doorknock-2azp.onrender.com · **Demo:** [youtu.be/Gi9SCwrX6nk](https://youtu.be/Gi9SCwrX6nk) · **Deck:** [`docs/deck/Doorknock.pdf`](docs/deck/Doorknock.pdf)
 
+## Hacksgiving on Fly.io Sprites
+
+Doorknock also runs as a personal morning briefing agent on a Fly.io Sprite. The Hacksgiving-week slice adds:
+
+- **Sprites connector access for research and inference** — Tavily searches and OpenAI-compatible model calls can both use connector gateway URLs; provider credentials stay in the Sprites control plane rather than the Sprite filesystem or service environment.
+- **Live connector proof** — `GET /api/connectors` probes the configured research/model gateways and reports whether either provider credential is present on the Sprite.
+- **Operator-triggered morning artifacts** — `node scripts/morning-brief.mjs agenda.json` reads an approved agenda, runs up to two briefings, and writes `digest.md`, `result.json`, `run.sse`, and `metadata.json` under `briefs/YYYY-MM-DD/`.
+- **Reproducibility metadata** — `metadata.json` records the run id, model, connector mode, timestamp, and SHA-256 artifact hashes.
+
+The underlying briefing engine predates Hacksgiving; the Sprite deployment, connector integration, keyless model path, morning loop, and persistent artifact proof are the hackathon-week work. See [`docs/plan/hacksgiving-sprites.md`](docs/plan/hacksgiving-sprites.md).
+
 ## What you get
 
 - **Meeting context in** — company or person, meeting time, meeting type (sales / partnership / investor / BD / general)
