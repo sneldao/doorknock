@@ -1,0 +1,6 @@
+file '/Users/udingethe/Dev/doorknock/artifacts/hacksgiving/demo-video/segments/seg1.mp4'
+file '/Users/udingethe/Dev/doorknock/artifacts/hacksgiving/demo-video/segments/seg2.mp4'
+file '/Users/udingethe/Dev/doorknock/artifacts/hacksgiving/demo-video/segments/seg3.mp4'
+file '/Users/udingethe/Dev/doorknock/artifacts/hacksgiving/demo-video/segments/seg4.mp4'
+file '/Users/udingethe/Dev/doorknock/artifacts/hacksgiving/demo-video/segments/seg5.mp4'
+file '/Users/udingethe/Dev/doorknock/artifacts/hacksgiving/demo-video/segments/seg6.mp4'

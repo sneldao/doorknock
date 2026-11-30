@@ -1,0 +1,13 @@
+# Regenerable production intermediates — scripts + final MP4 are committed,
+# these can be rebuilt from them (see README.md)
+frames/
+segments/
+slides/
+assets/
+voicecut.mp4
+
+# QA/verification screenshots
+*.png
+
+# byte-identical duplicate of ../doorknock-hacksgiving-demo.mp4
+doorknock-hacksgiving-demo.mp4

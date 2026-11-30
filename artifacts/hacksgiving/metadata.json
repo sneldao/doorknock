@@ -1,0 +1,12 @@
+{
+  "runId": "run-mx2ljncb-fxksc3",
+  "generatedAt": "2026-11-30T02:01:51.835Z",
+  "backfilled": true,
+  "model": "nvidia/nemotron-3-super-120b-a12b",
+  "connectorMode": "sprites-gateway",
+  "artifactHashes": {
+    "digest.md": "b3b14b6fc76a7a4b04969b74cde5683420c848b9f2876c51b8aff5d2e693b5a2",
+    "result.json": "98f3633726c3a20fa1f0d8dfd3c1f7ab4dc98beb5076b863a97990435ebbd287",
+    "run.sse": "dc017586915aff7f38e2822bf31bc51d19354a30a0dbc370d06d0651761017f0"
+  }
+}

@@ -1,0 +1,12 @@
+briefing Anthropic…
+wrote briefs/2026-11-30/01-anthropic
+{
+  "ok": true,
+  "results": [
+    {
+      "dir": "briefs/2026-11-30/01-anthropic",
+      "runId": "run-mx2ljncb-fxksc3",
+      "gate": "PASS — 6/6 developments source-traced (grounding 100%)"
+    }
+  ]
+}

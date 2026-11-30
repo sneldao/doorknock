@@ -1,0 +1,6 @@
+1|Meet Doorknock on a Sprite: a personal agent for the conversations you can't afford to walk into unprepared.
+2|It lives on a Fly.io Sprite, and the proof starts before the brief. Both connector probes pass, while neither provider credential ever touches the box.
+3|Each morning begins with an operator-approved agenda. One command starts the run; Tavily research and the model both go through Sprites connector gateways.
+4|The model can draft, but it cannot decide what counts as evidence. Doorknock's deterministic auditor checks source links, unsupported figures, and unsupported names.
+5|The real Anthropic brief passed: six of six developments source-traced. The digest, structured result, raw event stream, and artifact hashes persist on the Sprite disk.
+6|Not a black-box summary. An auditable morning briefing agent, running on its own machine. Doorknock on a Sprite.

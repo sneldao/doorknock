@@ -286,3 +286,10 @@ The core path is now implemented and proven on a real Sprite:
 Deployment differences from the original draft: the Sprite image already provides Bun, so the remote build used `bun install && bun run build`; the service starts with `bun run start` on port 3000; artifacts are currently under `/app/briefs` rather than `/home/sprite/doorknock-briefs`. These are implementation details, not product-scope changes.
 
 Credential outcome is better than the original fallback plan: both Tavily and Nebius are connector-held. The Nebius credential is stored in a Custom API connector; Tavily uses the Tavily connector. The Sprite application environment contains only gateway URLs.
+
+
+## Final submission status
+
+- Demo uploaded unlisted: https://youtu.be/i49Sq7S7GR8
+- Social post published as a three-post X thread due to the 280-character limit; tagged/demo post: https://x.com/persidiandotcom/status/2127232795911299282
+- Hacksgiving Google Form submitted; confirmation text: "Your response has been recorded."
