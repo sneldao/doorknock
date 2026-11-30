@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -86,8 +87,27 @@ async function runOne(meeting, index) {
   if (!done?.briefing?.keyDevelopments?.length) {
     throw new Error(`${meeting.subject}: no passing source-traced brief was produced`);
   }
-  await writeFile(path.join(dir, "result.json"), JSON.stringify(done, null, 2));
-  await writeFile(path.join(dir, "digest.md"), digestMarkdown(meeting, done));
+  const resultJson = JSON.stringify(done, null, 2);
+  const digest = digestMarkdown(meeting, done);
+  await writeFile(path.join(dir, "result.json"), resultJson);
+  await writeFile(path.join(dir, "digest.md"), digest);
+  const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+  const metadata = {
+    createdAt: new Date().toISOString(),
+    runId: done.runId,
+    subject: meeting.subject,
+    model: process.env.BRIEF_MODEL || "service-configured",
+    connectorMode: {
+      tavily: process.env.TAVILY_BASE_URL ? "sprites-gateway" : "direct-or-service-configured",
+      model: process.env.LLM_BASE_URL?.includes("api.sprites.dev/v1/gateway/") ? "sprites-gateway" : "service-configured",
+    },
+    artifactSha256: {
+      digest: sha256(digest),
+      result: sha256(resultJson),
+      sse: sha256(raw),
+    },
+  };
+  await writeFile(path.join(dir, "metadata.json"), JSON.stringify(metadata, null, 2));
   return { dir, runId: done.runId, gate: done.gate.verdictLine };
 }
 
