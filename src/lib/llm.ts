@@ -23,10 +23,12 @@ export function llmConfig(): LlmConfig | null {
     };
   }
   const direct = process.env.LLM_BASE_URL?.trim();
-  if (direct && process.env.LLM_API_KEY?.trim()) {
+  const key = process.env.LLM_API_KEY?.trim();
+  const keyless = process.env.LLM_AUTH_MODE?.trim() === "none" || direct?.includes("api.sprites.dev/v1/gateway/");
+  if (direct && (key || keyless)) {
     return {
       baseUrl: direct.replace(/\/+$/, ""),
-      apiKey: process.env.LLM_API_KEY!.trim(),
+      ...(key ? { apiKey: key } : {}),
       model: process.env.BRIEF_MODEL?.trim() || "nvidia/nemotron-3-super-120b-a12b",
     };
   }
@@ -41,7 +43,7 @@ let cached: { url: string; model: ReturnType<ReturnType<typeof createOpenAICompa
 
 function resolveModel() {
   const cfg = llmConfig();
-  if (!cfg) throw new Error("No LLM configured — set BIFROST_BASE_URL (Bifrost gateway) or LLM_BASE_URL");
+  if (!cfg) throw new Error("No LLM configured — set BIFROST_BASE_URL, LLM_BASE_URL + LLM_API_KEY, or a keyless LLM_BASE_URL gateway");
   if (!cached || cached.url !== cfg.baseUrl) {
     const compat = createOpenAICompatible({
       name: "bifrost",

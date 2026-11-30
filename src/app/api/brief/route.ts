@@ -23,12 +23,12 @@ export async function POST(req: Request): Promise<Response> {
 
   if (!llmEnabled()) {
     return Response.json(
-      { error: "No model endpoint configured — set BIFROST_BASE_URL (or LLM_BASE_URL for a bare run)." },
+      { error: "No model endpoint configured — set BIFROST_BASE_URL, LLM_BASE_URL + LLM_API_KEY, or a keyless LLM_BASE_URL gateway." },
       { status: 503 },
     );
   }
   if (!tavilyEnabled()) {
-    return Response.json({ error: "TAVILY_API_KEY is not set." }, { status: 503 });
+    return Response.json({ error: "Tavily is not configured — set TAVILY_API_KEY or TAVILY_BASE_URL." }, { status: 503 });
   }
   if (inFlight >= MAX_CONCURRENT) {
     return Response.json({ error: "Too many runs in flight — try again in a moment." }, { status: 429 });

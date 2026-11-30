@@ -1,0 +1,10 @@
+{
+  "meetings": [
+    {
+      "subject": "ExampleCo",
+      "meetingAt": "2026-11-30T09:00",
+      "kind": "partnership",
+      "notes": "Synthetic Hacksgiving walkthrough meeting. Replace with an operator-approved meeting."
+    }
+  ]
+}

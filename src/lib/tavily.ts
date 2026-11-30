@@ -9,8 +9,26 @@ const TAVILY_ENDPOINT = "https://api.tavily.com/search";
  *  against exactly this window. */
 export const EXCERPT_CHARS = 320;
 
+export interface TavilyConfig {
+  endpoint: string;
+  apiKey?: string;
+}
+
+export function tavilyConfig(): TavilyConfig | null {
+  const key = process.env.TAVILY_API_KEY?.trim();
+  const baseUrl = process.env.TAVILY_BASE_URL?.trim();
+  if (baseUrl) {
+    return {
+      endpoint: `${baseUrl.replace(/\/+$/, "")}/search`,
+      ...(key ? { apiKey: key } : {}),
+    };
+  }
+  if (key) return { endpoint: TAVILY_ENDPOINT, apiKey: key };
+  return null;
+}
+
 export function tavilyEnabled(): boolean {
-  return Boolean(process.env.TAVILY_API_KEY);
+  return tavilyConfig() !== null;
 }
 
 interface TavilyResponse {
@@ -26,8 +44,8 @@ export async function tavilySearch(
   query: string,
   opts: { topic: "news" | "general"; days: number | null; max: number },
 ): Promise<WebHit[]> {
-  const key = process.env.TAVILY_API_KEY;
-  if (!key) throw new Error("TAVILY_API_KEY is not set");
+  const cfg = tavilyConfig();
+  if (!cfg) throw new Error("Tavily is not configured — set TAVILY_API_KEY or TAVILY_BASE_URL");
 
   const body: Record<string, unknown> = {
     query,
@@ -37,16 +55,18 @@ export async function tavilySearch(
   };
   if (opts.topic === "news" && opts.days) body.days = opts.days;
 
-  const res = await fetch(TAVILY_ENDPOINT, {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+  const res = await fetch(cfg.endpoint, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${key}`,
-    },
+    headers,
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new Error(`tavily search ${res.status}`);
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`tavily search ${res.status}${detail ? ` — ${detail.slice(0, 160)}` : ""}`);
+  }
   const json = (await res.json()) as TavilyResponse;
 
   return (json.results ?? [])
@@ -75,7 +95,8 @@ export async function runSearchRounds(
         days: q.days,
         max: q.topic === "news" ? 6 : 4,
       });
-    } catch {
+    } catch (err) {
+      console.warn(`tavily round failed for ${q.query}:`, err instanceof Error ? err.message : err);
       hits = [];
     }
     const round: SearchRound = { ...q, hits };
