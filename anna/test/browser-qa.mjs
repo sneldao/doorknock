@@ -79,6 +79,24 @@ const BAD_NAME = draft([
   { ...DEV2, summary: "Zara Vex joins as chief risk officer from a regional regulator." },
 ]);
 
+
+// P1 review repro — the figure exists in the swept transcript (roundup hit)
+// but not in the hit the financing-style development cites. Trusted surfaces
+// must drop it; the claim survives only inside the labelled Uncertain zone.
+const ROUNDUP_HIT = { title: "Industry roundup", url: "https://news.example.com/industry-roundup", snippet: "Banking consolidation continues across the region. Meridian is reportedly serving 90000 enterprise clients, though the figure is unconfirmed.", published_at: "2026-11-15" };
+const P1_HITS = [...HITS, ROUNDUP_HIT];
+const P1_DRAFT = JSON.stringify({
+  masthead: "Sales briefing — Meridian Bank",
+  headline: "Meridian now serves 90000 enterprise clients after its settlement push",
+  situation: "Meridian announced an instant-settlement partnership. The bank reportedly serves 90000 enterprise clients.",
+  keyDevelopments: [
+    { ...DEV1, summary: "Meridian announced the Northwind settlement partnership, now serving 90000 enterprise clients." },
+    DEV2,
+  ],
+  discussionPoints: ["Does the settlement pilot change the infrastructure roadmap?", "Probe how the 90000-client base shapes priorities."],
+  openQuestions: ["Is the Northwind partnership exclusive?", "What does the new CRO inherit mid-flight?"],
+});
+
 const fillForm = async () => {
   await ev('document.getElementById("in-subject").value="Meridian Bank"');
   await ev('document.getElementById("in-when").value="2026-11-20T10:00"');
@@ -397,6 +415,29 @@ try {
     const doc = await ev('document.getElementById("brief-doc").textContent');
     assert.ok(doc.includes("Uncertain — treat with caution"));
     assert.ok(doc.includes("Zara Vex"), "moved to uncertain, not laundered away");
+  });
+
+
+  await ok("P1 review repro — a rejected claim leaves every trusted surface but stays flagged in Uncertain", async () => {
+    await fresh();
+    await seed([{ text: PLAN }, { text: P1_DRAFT }, { text: P1_DRAFT }], P1_HITS);
+    await waitScreen("screen-form");
+    await fillForm();
+    await submit();
+    await waitScreen("screen-brief", 100);
+    assert.ok((await ev('document.getElementById("brief-stamp").textContent')).includes("Repaired"));
+    const tldr = await ev('document.getElementById("tldr")?.textContent ?? ""');
+    assert.ok(!tldr.includes("90000"), `60-second opening must not repeat the rejected figure: ${tldr.slice(0, 120)}`);
+    const zone = await ev('document.getElementById("uncertain")?.textContent ?? ""');
+    assert.ok(zone.includes("Uncertain — treat with caution"), "the uncertain zone is anchored and labelled");
+    assert.ok(zone.includes("90000"), "the claim survives — flagged — inside Uncertain");
+    const note = await ev('document.querySelector(".tldr-uncertain-note")?.textContent ?? ""');
+    assert.ok(note.includes("1 claim"), `the opening acknowledges the demoted claim: ${note}`);
+    const doc = await ev('document.getElementById("brief-doc").textContent');
+    // the talk track section renders after the Uncertain zone, so any
+    // "90000" in it is an unqualified trusted-surface repetition
+    const talkSection = doc.split("Talk track")[1] ?? "";
+    assert.ok(!talkSection.includes("90000"), "talk track section must not repeat the rejected figure");
   });
 
   await ok("entry payload prefills the form and never starts a run", async () => {

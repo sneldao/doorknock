@@ -323,6 +323,7 @@ export function auditBriefing(
   }
 
   let sourced = 0;
+  const sourcedDevs: { d: (typeof dev)[number]; known: string[] }[] = [];
   const problemUrls: string[] = [];
 
   for (const d of dev) {
@@ -402,6 +403,7 @@ export function auditBriefing(
     }
 
     sourced++;
+    sourcedDevs.push({ d, known });
     if (!d.happenedWithinWindow) {
       findings.push({
         kind: "outside_window",
@@ -411,33 +413,44 @@ export function auditBriefing(
     }
   }
 
-  // Top-level prose is audited against everything the model saw.
-  const allEvidence = new Set(
-    figures(rounds.flatMap((r) => r.hits.map(hitEvidence)).join(" ")),
-  );
-  const allEvidenceText = allNameEvidence;
+  // One evidence standard for the whole trusted brief: a figure or name may
+  // appear in the headline, situation, discussion points, open questions or
+  // talk track only when it is evidenced by the excerpts cited through
+  // developments that pass this audit — never merely anywhere in the
+  // transcript. Anything less lets a claim the audit rejected re-enter the
+  // opening unqualified (Anna review v0.2.0, P1).
+  const keptHits: SearchRound["hits"][number][] = [];
+  for (const { known } of sourcedDevs) {
+    for (const u of known) {
+      const h = index.get(normalizeUrl(u));
+      if (h) keptHits.push(h);
+    }
+  }
+  const keptEvidence = new Set(figures(keptHits.map(hitEvidence).join(" ")));
+  const keptNameEvidence = `${nameEvidence(keptHits)} ${context ?? ""}`;
   const prose: [string, string][] = [
     ["headline", briefing.headline ?? ""],
     ["situation", briefing.situation ?? ""],
     ...(briefing.discussionPoints ?? []).map((p): [string, string] => ["discussionPoints", p]),
     ...(briefing.openQuestions ?? []).map((q): [string, string] => ["openQuestions", q]),
+    ...(briefing.talkTrack ?? []).map((t): [string, string] => ["talkTrack", t]),
   ];
   for (const [field, text] of prose) {
-    const bad = unsupported(text, allEvidence, allowed);
+    const bad = unsupported(text, keptEvidence, allowed);
     if (bad.length > 0) {
       findings.push({
         kind: "unsupported_figure",
         field,
-        detail: `“${text.length > 80 ? text.slice(0, 77) + "…" : text}” states ${bad.join(", ")} — not in the cited excerpts.`,
+        detail: `“${text.length > 80 ? text.slice(0, 77) + "…" : text}” states ${bad.join(", ")} — not in the excerpts cited by source-traced developments.`,
         urls: [],
       });
     }
-    const badNames = unsupportedNames(text, allEvidenceText);
+    const badNames = unsupportedNames(text, keptNameEvidence);
     if (badNames.length > 0) {
       findings.push({
         kind: "unsupported_name",
         field,
-        detail: `“${text.length > 80 ? text.slice(0, 77) + "…" : text}” names ${badNames.join(", ")} — not in the cited excerpts.`,
+        detail: `“${text.length > 80 ? text.slice(0, 77) + "…" : text}” names ${badNames.join(", ")} — not in the excerpts cited by source-traced developments.`,
         urls: [],
       });
     }
@@ -480,8 +493,8 @@ export function rejectionReport(verdict: GateVerdict): string {
     "Every development must cite at least one URL from the research transcript provided to you.",
     "The following developments fail verification and must be removed or re-written against actual transcript sources:",
     ...lines,
-    "Remove any number, amount, percentage or date that is not present in the transcript excerpts.",
-    "Remove any person, company or product name that is not present in the transcript excerpts.",
+    "Remove any number, amount, percentage or date that is not present in the excerpts of the sources your developments cite — this rule covers the headline, situation, discussion points, open questions and talk track too, not only the developments.",
+    "Remove any person, company or product name that is not present in the excerpts of the cited sources or the meeting details.",
     "Cite the source that names them, or remove the name.",
     "Do not invent URLs. Do not add claims without a transcript source. Keep only what you can trace.",
   ].join("\n");
@@ -506,9 +519,6 @@ export function repairBriefing(
   const index = transcriptIndex(rounds);
   const allowed = allowedFigures(context);
   const now = parseDay(today) ?? Date.now();
-  const allEvidence = new Set(
-    figures(rounds.flatMap((r) => r.hits.map(hitEvidence)).join(" ")),
-  );
   const allEvidenceText = `${nameEvidence(rounds.flatMap((r) => r.hits))} ${context ?? ""}`;
 
   const keep: Development[] = [];
@@ -548,23 +558,40 @@ export function repairBriefing(
     else uncertain.push(d);
   }
 
+  // Prose is cleaned against the evidence of the developments that SURVIVED
+  // the audit — the same standard auditBriefing applies. The transcript-wide
+  // standard here was the v0.2.0 P1: a figure present in any fetched excerpt
+  // survived cleaning even when the only development making that claim had
+  // just been moved to Uncertain, so the opening, talk track and copies
+  // repeated a rejected claim without its caveat.
+  const keptHits: SearchRound["hits"][number][] = [];
+  for (const d of keep) {
+    for (const u of d.sourceUrls) {
+      const h = index.get(normalizeUrl(u));
+      if (h) keptHits.push(h);
+    }
+  }
+  const keptEvidence = new Set(figures(keptHits.map(hitEvidence).join(" ")));
+  const keptNameEvidence = `${nameEvidence(keptHits)} ${context ?? ""}`;
   const clean = (items: string[]) =>
     items.filter(
       (p) =>
-        unsupported(p, allEvidence, allowed).length === 0 &&
-        unsupportedNames(p, allEvidenceText).length === 0,
+        unsupported(p, keptEvidence, allowed).length === 0 &&
+        unsupportedNames(p, keptNameEvidence).length === 0,
     );
   const cleanSentences = (text: string) =>
     sentences(text)
       .filter(
         (s) =>
-          unsupported(s, allEvidence, allowed).length === 0 &&
-          unsupportedNames(s, allEvidenceText).length === 0,
+          unsupported(s, keptEvidence, allowed).length === 0 &&
+          unsupportedNames(s, keptNameEvidence).length === 0,
       )
       .join(" ");
 
-  const headline =
-    cleanSentences(briefing.headline) || keep[0]?.headline || briefing.headline;
+  // Never fall back to the uncleaned original headline: when nothing
+  // survives, the first retained development's headline is the strongest
+  // source-traced line, and beyond that an empty brief is thrown downstream.
+  const headline = cleanSentences(briefing.headline) || keep[0]?.headline || "";
   const situation = cleanSentences(briefing.situation) || "See the developments below.";
 
   return {
@@ -575,6 +602,7 @@ export function repairBriefing(
       keyDevelopments: keep,
       discussionPoints: clean(briefing.discussionPoints ?? []),
       openQuestions: clean(briefing.openQuestions ?? []),
+      ...(briefing.talkTrack ? { talkTrack: clean(briefing.talkTrack) } : {}),
     },
     uncertain,
   };

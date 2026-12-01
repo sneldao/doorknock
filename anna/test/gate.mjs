@@ -33,6 +33,23 @@ for (const c of cases) {
       if (c.expect.repaired.discussionPoints !== undefined) {
         assert.equal(repaired.discussionPoints.length, c.expect.repaired.discussionPoints);
       }
+      // Claim-level consistency (Anna v0.2.0 review P1): prose surfaces are
+      // the headline, situation, discussion points, open questions and talk
+      // track — a rejected claim must not survive in any of them, and a
+      // claim traceable through a retained development must.
+      const proseText = [
+        repaired.headline,
+        repaired.situation,
+        ...(repaired.discussionPoints ?? []),
+        ...(repaired.openQuestions ?? []),
+        ...(repaired.talkTrack ?? []),
+      ].join("\n");
+      for (const s of c.expect.repaired.proseAbsent ?? []) {
+        assert.ok(!proseText.includes(s), `prose must not contain “${s}”:\n${proseText}`);
+      }
+      for (const s of c.expect.repaired.prosePresent ?? []) {
+        assert.ok(proseText.includes(s), `prose must contain “${s}”:\n${proseText}`);
+      }
     }
   });
 }

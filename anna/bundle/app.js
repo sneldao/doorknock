@@ -12,6 +12,7 @@ import {
   listBriefs,
 } from "./recovery.js";
 import { withTimeout, storageSet, storageGet } from "./session.js";
+import { citedUrls, briefAsText, briefAsTalkTrack } from "./copy.js";
 
 const SDK_URL = "/static/anna-apps/_sdk/latest/index.js";
 // Localhost test hook: the fake host sets __DOORKNOCK_BOOT_WATCHDOG_MS via
@@ -182,7 +183,7 @@ async function openTalkView(focus) {
 
 function applyEntryPayload(payload) {
   if (!payload || typeof payload !== "object") return;
-  if (typeof payload.focus === "string" && ["tldr", "developments", "talk", "sources"].includes(payload.focus)) {
+  if (typeof payload.focus === "string" && ["tldr", "developments", "talk", "sources", "uncertain"].includes(payload.focus)) {
     pendingFocus = payload.focus;
     if (!els.screens.brief.hidden && currentBrief) scrollToSection(pendingFocus);
     else showScreen("form");
@@ -497,15 +498,6 @@ function devCard(d, uncertain, num, srcIndex) {
   return card;
 }
 
-function citedUrls(record) {
-  const { briefing: b, sources = [] } = record;
-  const used = new Set((b.keyDevelopments ?? []).flatMap((d) => d.sourceUrls ?? []));
-  return {
-    cited: sources.filter((u) => used.has(u)),
-    fetched: sources.filter((u) => !used.has(u)),
-  };
-}
-
 function relAge(published) {
   const t = Date.parse(published || "");
   if (Number.isNaN(t)) return "";
@@ -514,22 +506,6 @@ function relAge(published) {
   if (d === 1) return "1d ago";
   if (d < 30) return `${d}d ago`;
   return new Date(t).toLocaleDateString();
-}
-
-function briefAsTalkTrack(record) {
-  const { briefing: b, request } = record;
-  const lines = [
-    `${b.masthead} — ${request?.subject ?? ""}`.trim(),
-    "",
-    "60-SECOND TALK TRACK",
-    b.headline,
-    "",
-    ...b.discussionPoints.slice(0, 3).map((p) => `- ${p}`),
-    "",
-    "ASK",
-    ...b.openQuestions.slice(0, 3).map((q) => `- ${q}`),
-  ];
-  return lines.join("\n");
 }
 
 function renderBrief(record) {
@@ -553,6 +529,13 @@ function renderBrief(record) {
   const talkPreview = el("ul");
   for (const p of b.discussionPoints.slice(0, 3)) talkPreview.append(el("li", "", p));
   tldr.append(talkPreview);
+  if (uncertain.length) {
+    const note = el("a", "tldr-uncertain-note",
+      `${uncertain.length} claim${uncertain.length === 1 ? "" : "s"} could not be source-traced — see Uncertain below`);
+    note.href = "#uncertain";
+    note.addEventListener("click", (e) => { e.preventDefault(); scrollToSection("uncertain"); });
+    tldr.append(note);
+  }
   els.doc.append(tldr);
   els.doc.append(el("h2", "", b.headline));
   els.doc.append(el("p", "", b.situation));
@@ -567,6 +550,7 @@ function renderBrief(record) {
 
   if (uncertain.length) {
     const zone = el("div", "uncertain-zone");
+    zone.id = "uncertain";
     zone.append(el("span", "mono-label uncertain-label", "Uncertain — treat with caution (could not be source-traced)"));
     uncertain.forEach((d, i) => zone.append(devCard(d, true, b.keyDevelopments.length + i + 1, srcIndex)));
     els.doc.append(zone);
@@ -638,37 +622,6 @@ function renderBrief(record) {
     pendingFocus = null;
     scrollToSection(f);
   }
-}
-
-function briefAsText(record) {
-  const { briefing: b, uncertain = [], verdict, sources = [] } = record;
-  const lines = [
-    b.masthead,
-    "=".repeat(40),
-    b.headline,
-    "",
-    b.situation,
-    "",
-    "KEY DEVELOPMENTS — last 30 days",
-  ];
-  for (const d of b.keyDevelopments) {
-    lines.push(`\n* ${d.headline}`, `  ${d.summary}`, `  Why it matters: ${d.whyItMatters}`, `  Sources: ${d.sourceUrls.join(", ")}`);
-  }
-  if (uncertain.length) {
-    lines.push("", "UNCERTAIN — treat with caution (could not be source-traced)");
-    for (const d of uncertain) lines.push(`\n* ${d.headline}`, `  ${d.summary}`);
-  }
-  lines.push("", "DISCUSSION POINTS");
-  for (const p of b.discussionPoints) lines.push(`- ${p}`);
-  lines.push("", "OPEN QUESTIONS");
-  for (const q of b.openQuestions) lines.push(`- ${q}`);
-  const { cited, fetched } = citedUrls(record);
-  lines.push("", `CITED SOURCES (${cited.length})`, ...cited.map((u) => `- ${u}`));
-  if (fetched.length) {
-    lines.push("", `ALSO FETCHED, NOT USED (${fetched.length})`, ...fetched.map((u) => `- ${u}`));
-  }
-  if (verdict?.verdictLine) lines.push("", verdict.verdictLine);
-  return lines.join("\n");
 }
 
 /** Prefill the form from an example — meeting time defaults to the next

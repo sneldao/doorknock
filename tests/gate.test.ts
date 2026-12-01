@@ -19,7 +19,13 @@ interface GateCase {
     pass: boolean;
     score: number;
     kinds: string[];
-    repaired?: { kept: number; uncertain: number; discussionPoints?: number };
+    repaired?: {
+      kept: number;
+      uncertain: number;
+      discussionPoints?: number;
+      proseAbsent?: string[];
+      prosePresent?: string[];
+    };
   };
 }
 
@@ -51,6 +57,22 @@ describe("the auditor gate (shared fixture)", () => {
           expect(repaired.discussionPoints).toHaveLength(
             c.expect.repaired.discussionPoints,
           );
+        }
+        // Claim-level consistency (Anna v0.2.0 review P1): a rejected claim
+        // must not survive in any prose surface, and a claim traceable
+        // through a retained development must.
+        const proseText = [
+          repaired.headline,
+          repaired.situation,
+          ...(repaired.discussionPoints ?? []),
+          ...(repaired.openQuestions ?? []),
+          ...(repaired.talkTrack ?? []),
+        ].join("\n");
+        for (const s of c.expect.repaired.proseAbsent ?? []) {
+          expect(proseText).not.toContain(s);
+        }
+        for (const s of c.expect.repaired.prosePresent ?? []) {
+          expect(proseText).toContain(s);
         }
       }
     });
@@ -120,7 +142,7 @@ describe("the auditor gate (detail assertions)", () => {
     expect(report).toContain("moon office");
     expect(report).toContain("55%");
     expect(report).toContain("AUDITOR REJECTION REPORT");
-    expect(report).toContain("not present in the transcript excerpts");
+    expect(report).toContain("not present in the excerpts of the sources your developments cite");
   });
 
   test("repair drops the offending sentence but keeps the rest of the situation", () => {

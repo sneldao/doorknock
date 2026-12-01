@@ -211,6 +211,7 @@ export async function runBriefing(
     `- talkTrack: 2-5 short spoken lines — what to actually say in the first minute, in plain speech, each under ~25 words.`,
     `- ${KIND_PLAYBOOK[req.kind] ?? KIND_PLAYBOOK.general}`,
     `- Use no number, amount, percentage or date that is not in the developments, the background, or the meeting details above — the auditor rejects unsupported figures.`,
+    `- Preserve the exact metric wording from the source — its noun, unit, period and qualifiers: if the source says orders, write orders, not sales; if it says weekly, do not write monthly.`,
     `- Name no person, company or product that is not in the developments, the background, or the meeting details above.`,
     `- Do not restate today's date or the meeting time in the brief — the reader knows them.`,
     `- openQuestions: 2-6 questions the reader should ask or resolve before walking in.`,

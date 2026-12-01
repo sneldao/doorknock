@@ -376,6 +376,7 @@ button.textlink, .textlink {
 .uncertain-zone .dev-card { border-bottom-color: var(--uncertain); }
 .uncertain-zone .dev-card .dev-num { color: var(--uncertain); }
 .uncertain-label { color: var(--uncertain); display: block; }
+.tldr-uncertain-note { display: inline-block; margin-top: 6px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; color: var(--uncertain); text-decoration: underline dotted; text-underline-offset: 3px; }
 
 .brief-cols { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 480px) { .brief-cols { grid-template-columns: 1fr 1fr; } }

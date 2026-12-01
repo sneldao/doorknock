@@ -140,7 +140,8 @@ export function buildDraftPrompt(req, rounds, today) {
     `Rules:`,
     `- keyDevelopments: 1-6 items, only developments whose sources place them in the last 30 days (happenedWithinWindow true).`,
     `- Every sourceUrls entry copied EXACTLY from the transcript above. Never invent or modify a URL.`,
-    `- Use no number, amount, percentage or date that is not in the excerpts above or the meeting details — an auditor rejects unsupported figures.`,
+    `- Use no number, amount, percentage or date that is not in the excerpts above or the meeting details — an auditor rejects unsupported figures.
+- Preserve the exact metric wording from the excerpt — its noun, unit, period and qualifiers: if the source says orders, write orders, not sales; if it says weekly, do not write monthly.`,
     `- Name no person, company or product that is not in the excerpts above or the meeting details.`,
     `- Do not restate today's date or the meeting time in the brief — the reader knows them.`,
     `- Prefer fewer, well-supported developments over many weak ones.`,

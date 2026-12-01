@@ -270,3 +270,71 @@ Anna CU on a default model (dev pool spent, `APP_QUOTA_EXCEEDED`; BYOK Haiku
 ignores natural-phrasing tool calls). Listing screenshots must be re-captured
 from `anna/test/capture-listing.mjs` — the brief layout changed since the
 uploaded set.
+
+## v0.2.0 review → v0.2.1 (2026-12-01)
+
+Review returned **CHANGES REQUIRED / NOT APPROVED** with one confirmed P1
+(full PDF in the review email; not committed to the public repo):
+
+- **P1 — audit status is not preserved.** On the Monzo example run (Repaired /
+  67% grounding) the £500M financing / £7.5B valuation claim failed the source
+  audit and was correctly demoted to Uncertain — but the 60-second opening,
+  the standalone copied talk track, the first discussion point, the full-text
+  copy opening, Last Brief and the reopened brief all repeated the figures
+  without the caveat. Acceptance criteria: deterministic replay test of a
+  rejected financial claim across all surfaces; caveat must survive copying
+  and reopening; live regression of Monzo + Shopify.
+- **P2 (non-blocking).** Shopify brief says "sales" where the source metric
+  is "orders" — preserve exact metric labels, units, periods, qualifiers.
+
+### Root cause
+
+`repairBriefing` cleaned prose against transcript-wide evidence: a figure
+present in ANY swept excerpt survived cleaning even when the only development
+making that claim had just been demoted. Two evidence standards — strict for
+developments, loose for prose — is exactly the inconsistency the reviewer
+tested for.
+
+### Fix (v0.2.1)
+
+- **One evidence standard everywhere.** Prose (headline, situation,
+  discussion points, open questions, talk track) may carry a figure or name
+  only when it is evidenced by excerpts cited through developments that
+  survive the audit. Applied in both `auditBriefing` (redrafts now catch it
+  too) and `repairBriefing`, in both implementations (`anna/bundle/gate.js`,
+  `src/lib/gate.ts`), one fixture file.
+- **No uncleaned fallbacks.** The repair headline fallback could reinstate
+  the original uncleaned headline; removed — falls back to the first retained
+  development's headline only.
+- **Copies carry the audit.** `briefAsTalkTrack` now opens with the audit
+  verdict line and appends the labelled Uncertain section; `briefAsText`
+  frames the document with the audit line up top. Copy builders extracted to
+  `anna/bundle/copy.js` so the deterministic tests exercise the exact text a
+  user carries out.
+- **The opening acknowledges the audit.** When claims are demoted, the 60-sec
+  box shows "N claims could not be source-traced — see Uncertain below",
+  linking to the anchored Uncertain zone (`#uncertain`, also a deep-link
+  focus value).
+- **Rejection report instructions updated** to the tightened standard so
+  redrafts converge; P2 metric-label rule added to both draft prompts.
+
+### Evidence for resubmission
+
+- `tests/gate-cases.json` — two new shared fixtures: the P1 repro (rejected
+  financing claim stripped from every prose surface, both implementations)
+  and the nuance case (a figure evidenced by a surviving development STAYS —
+  traceability, not mere co-occurrence).
+- `anna/test/audit-consistency.mjs` — the deterministic replay the reviewer
+  asked for, end to end through the real pipeline: repair demotion, all prose
+  surfaces, copy-talk-track, copy-as-text, save + reopen (caveat survives
+  copying and reopening), plus the honest-citation contrast case. 5/5 pass.
+- Browser QA case 19: rendered DOM assertions — 60-sec opening clean,
+  Uncertain zone anchored + flagged, talk track clean. 28/28 pass.
+- Tier 1: 83 node tests + 33 smoke checks, `validate --strict` green; web:
+  70/70 + typecheck + lint.
+- Listing captures re-generated: the Monzo capture now shows the corrected
+  repaired brief (uncertain=1, opening clean).
+- Live regression (criterion 03) remains blocked on the dev account's Anna CU
+  quota (`APP_QUOTA_EXCEEDED`) — same blocker as before; the deterministic and
+  browser evidence above is the primary proof, exactly as the review allows
+  ("a clean live run alone does not close the issue").
