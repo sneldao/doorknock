@@ -558,3 +558,64 @@ export function repairBriefing(briefing, rounds, context, today) {
     uncertain,
   };
 }
+
+/** Legacy-record consistency scrub — the render-time half of the v0.2.0 P1
+ *  fix. Briefs saved before the one-evidence-standard contract can carry a
+ *  rejected claim unqualified in trusted prose, and storage persists across
+ *  version upgrades: reopening such a record would reproduce the exact
+ *  review finding inside the fixed version. The original transcript is gone,
+ *  so a re-audit is impossible — but internal consistency needs no evidence:
+ *  a figure or multi-word name confined to Uncertain developments must not
+ *  appear unqualified in trusted prose. Conservative by construction: a
+ *  figure shared with any retained development is never touched, so honest
+ *  content passes through unchanged. Pure, deterministic, in-memory — the
+ *  stored record is never mutated. */
+export function consistencyScrub(record) {
+  const b = record?.briefing;
+  const uncertain = record?.uncertain;
+  if (!b || !Array.isArray(uncertain) || uncertain.length === 0) return record;
+  const trustedText = (b.keyDevelopments ?? [])
+    .map((d) => `${d.headline} ${d.summary} ${d.whyItMatters}`)
+    .join(" ");
+  const trustedFigureSet = new Set(figures(trustedText));
+  const uncertainText = uncertain
+    .map((d) => `${d.headline} ${d.summary} ${d.whyItMatters}`)
+    .join(" ");
+  const taintedFigures = new Set(
+    figures(uncertainText).filter((f) => !trustedFigureSet.has(f)),
+  );
+  if (taintedFigures.size === 0 && !uncertainText.trim()) return record;
+
+  const tainted = (text) => {
+    if (figures(text).some((f) => taintedFigures.has(f))) return true;
+    for (const n of names(text)) {
+      if (
+        contentWords(n).length >= 2 &&
+        nameSupported(n, uncertainText) &&
+        !nameSupported(n, trustedText)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const scrubSentences = (text) =>
+    sentences(text ?? "")
+      .filter((s) => !tainted(s))
+      .join(" ");
+  const scrubList = (items) => (items ?? []).filter((p) => !tainted(p));
+
+  const headline = scrubSentences(b.headline) || b.keyDevelopments?.[0]?.headline || "";
+  const situation = scrubSentences(b.situation) || "See the developments below.";
+  return {
+    ...record,
+    briefing: {
+      ...b,
+      headline,
+      situation,
+      discussionPoints: scrubList(b.discussionPoints),
+      openQuestions: scrubList(b.openQuestions),
+      ...(b.talkTrack ? { talkTrack: scrubList(b.talkTrack) } : {}),
+    },
+  };
+}

@@ -13,6 +13,7 @@ import {
 } from "./recovery.js";
 import { withTimeout, storageSet, storageGet } from "./session.js";
 import { citedUrls, briefAsText, briefAsTalkTrack } from "./copy.js";
+import { consistencyScrub } from "./gate.js";
 
 const SDK_URL = "/static/anna-apps/_sdk/latest/index.js";
 // Localhost test hook: the fake host sets __DOORKNOCK_BOOT_WATCHDOG_MS via
@@ -75,6 +76,12 @@ let lastRounds = null; // sealed sweep — Retry must not pay for it twice
 let currentBrief = null; // record for copy-as-text
 let lastBriefRecord = null; // for "Last brief" reopen
 let pendingCheckpoint = null;
+
+// Brief-record schema version. v0.2.0 records predate the audit-consistency
+// fix and can carry a rejected claim unqualified in trusted prose; they are
+// scrubbed at render time (never mutated in storage). v2 records were created
+// under the one-evidence-standard gate and need no scrub.
+const RECORD_VERSION = 2;
 
 function showScreen(name) {
   for (const [key, el] of Object.entries(els.screens)) {
@@ -183,17 +190,24 @@ async function openTalkView(focus) {
 
 function applyEntryPayload(payload) {
   if (!payload || typeof payload !== "object") return;
+  // A focus deep link while the brief is open scrolls in place and is
+  // consumed — the trailing showScreen("form") must not yank the reader off
+  // the brief, and a consumed focus must not leak into the next run.
+  let scrolled = false;
   if (typeof payload.focus === "string" && ["tldr", "developments", "talk", "sources", "uncertain"].includes(payload.focus)) {
     pendingFocus = payload.focus;
-    if (!els.screens.brief.hidden && currentBrief) scrollToSection(pendingFocus);
-    else showScreen("form");
+    if (!els.screens.brief.hidden && currentBrief) {
+      scrollToSection(pendingFocus);
+      pendingFocus = null;
+      scrolled = true;
+    }
   }
   if (typeof payload.subject === "string") els.subject.value = payload.subject.slice(0, 120);
   if (typeof payload.kind === "string" && MEETING_KINDS.includes(payload.kind)) {
     els.kind.value = payload.kind;
   }
   if (typeof payload.notes === "string") els.notes.value = payload.notes.slice(0, 600);
-  showScreen("form");
+  if (!scrolled) showScreen("form");
 }
 
 function wireEntryPayload() {
@@ -385,6 +399,7 @@ async function startRun(req, sealedRounds) {
       if (h?.url && !sourceMeta[h.url]) sourceMeta[h.url] = { title: h.title || h.url, published: h.published || "" };
     }
     const record = {
+      v: RECORD_VERSION,
       ts: Date.now(),
       request: req,
       briefing: result.briefing,
@@ -508,7 +523,11 @@ function relAge(published) {
   return new Date(t).toLocaleDateString();
 }
 
-function renderBrief(record) {
+function renderBrief(raw) {
+  // Legacy records (pre-v2) are enforced for internal consistency here, at
+  // the single render choke point — every surface that shows or copies a
+  // brief goes through renderBrief first, and copies read currentBrief.
+  const record = raw?.v === RECORD_VERSION ? raw : consistencyScrub(raw);
   const { briefing: b, uncertain = [], verdict, sources = [], request } = record;
   const { cited, fetched } = citedUrls(record);
   els.stamp.textContent = `${verdict?.pass ? "Source-traced" : "Repaired"} · grounding ${((verdict?.score ?? 0) * 100).toFixed(0)}%`;

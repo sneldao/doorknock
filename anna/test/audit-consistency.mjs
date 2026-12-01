@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { runBriefing } from "../bundle/brief.js";
 import { saveBrief, readLastBrief } from "../bundle/recovery.js";
 import { briefAsText, briefAsTalkTrack } from "../bundle/copy.js";
+import { consistencyScrub } from "../bundle/gate.js";
 import { fakeAnna } from "./fake-anna.js";
 
 const day = (offset) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
@@ -226,4 +227,98 @@ test("contrast — a fully source-traced brief keeps its figures in every surfac
   const talk = briefAsTalkTrack({ ...result, request: REQ });
   assert.ok(talk.includes("500"), "traceable figures stay in the talk track");
   assert.ok(!talk.includes("UNCERTAIN —"), "no Uncertain section when nothing was rejected");
+});
+
+// ── the legacy-record reopen trap ───────────────────────────────────────
+// The reviewer's environment still holds the v0.2.0 Monzo brief in storage,
+// and storage persists across version upgrades. Reopening it inside the
+// fixed version must not reproduce the original finding: the render choke
+// point scrubs any record that predates the v2 schema stamp.
+
+function legacyRecord() {
+  // exactly what v0.2.0 persisted: the rejected claim demoted to Uncertain
+  // yet repeated unqualified across every prose surface — no version stamp.
+  return {
+    ts: Date.now(),
+    request: REQ,
+    verdict: { pass: false, score: 0.67, verdictLine: "REPAIRED — 1 source-traced developments retained; 1 moved to uncertain" },
+    sources: [HIT_SAVINGS.url, HIT_ROUNDUP.url],
+    briefing: {
+      masthead: "General briefing — Monzo",
+      headline:
+        "Monzo is exploring a new funding round of up to £500 million at a valuation of up to £7.5 billion to fuel its European expansion.",
+      situation:
+        "Monzo continues to expand its UK product suite. The company is reportedly seeking up to £500 million in new financing.",
+      keyDevelopments: [
+        {
+          headline: "Monzo rolls out new savings feature",
+          summary: "Monzo launched a new savings feature for UK customers.",
+          whyItMatters: "Product expansion shapes the partnership conversation.",
+          sourceUrls: [HIT_SAVINGS.url],
+          happenedWithinWindow: true,
+        },
+      ],
+      discussionPoints: [
+        "Ask how the new savings feature is landing with customers.",
+        "The £500 million raise signals aggressive expansion plans — probe timing and use of funds.",
+      ],
+      openQuestions: [
+        "What does the savings rollout mean for the roadmap?",
+        "How close is the £7.5 billion valuation round to closing?",
+      ],
+    },
+    uncertain: [
+      {
+        headline: "Monzo explores major new financing",
+        summary: "Monzo is exploring a new funding round of up to £500 million at a valuation of up to £7.5 billion.",
+        whyItMatters: "A raise of this size changes the company's negotiating position.",
+        sourceUrls: [HIT_SAVINGS.url],
+        happenedWithinWindow: true,
+      },
+    ],
+  };
+}
+
+test("02 — a pre-fix (v0.2.0) record reopens consistently: the scrub strips the rejected claim from trusted prose", () => {
+  const scrubbed = consistencyScrub(legacyRecord());
+
+  assertProseClean(scrubbed.briefing, "scrubbed legacy brief");
+  assert.equal(scrubbed.briefing.headline, "Monzo rolls out new savings feature",
+    "the fallback headline is the retained development, not the uncleaned original");
+  assert.ok(scrubbed.briefing.discussionPoints.some((p) => p.includes("savings feature")),
+    "clean discussion points survive");
+  assert.equal(scrubbed.uncertain.length, 1, "the Uncertain section is preserved, not erased");
+  assert.ok(scrubbed.uncertain[0].summary.includes("500"), "the demoted claim stays visible inside Uncertain");
+
+  // copies built from the scrubbed record carry the caveat and no unqualified figure
+  const talk = briefAsTalkTrack(scrubbed);
+  const body = talk.split("UNCERTAIN")[0];
+  for (const s of REJECTED) {
+    assert.ok(!body.includes(s), `legacy-copy talk track body still carries “${s}”`);
+  }
+  assert.ok(talk.includes("UNCERTAIN — treat with caution (could not be source-traced)"));
+
+  // the stored record is never mutated — scrubbing is render-time only
+  const legacy = legacyRecord();
+  consistencyScrub(legacy);
+  assert.ok(legacy.briefing.headline.includes("500"), "storage content is untouched by the scrub");
+});
+
+test("02 — the scrub never strips a figure shared with a retained development", () => {
+  const record = legacyRecord();
+  // the savings development legitimately carries the same figure: now the
+  // figure is corroborated inside trusted content and must survive.
+  record.briefing.keyDevelopments[0].summary =
+    "Monzo launched a new savings feature for UK customers alongside its £500 million financing plans.";
+  const scrubbed = consistencyScrub(record);
+  assert.ok(
+    scrubbed.briefing.discussionPoints.some((p) => p.includes("500")),
+    "a figure evidenced in trusted content is conserved, not scrubbed",
+  );
+});
+
+test("02 — a record with no Uncertain items passes through the scrub untouched", () => {
+  const record = legacyRecord();
+  record.uncertain = [];
+  assert.equal(consistencyScrub(record), record, "nothing tainted — same object, zero cost");
 });

@@ -338,3 +338,40 @@ tested for.
   quota (`APP_QUOTA_EXCEEDED`) — same blocker as before; the deterministic and
   browser evidence above is the primary proof, exactly as the review allows
   ("a clean live run alone does not close the issue").
+
+### v0.2.2 — proactive sweep for the same bug class (same day, before review starts)
+
+After submitting v0.2.1 we audited the bundle for other instances of the
+P1 class — surfaces that should agree but don't — plus the areas the
+reviewer flagged as untested (interruption/resume, cancellation, quota,
+long-term storage, deep links). Two real gaps found and fixed:
+
+- **The legacy-record trap (the important one).** Storage persists across
+  version upgrades, so the reviewer's own environment still holds the
+  v0.2.0 Monzo brief. Reopening it via Last Brief inside v0.2.1 would have
+  reproduced the exact finding we claimed to fix — the inconsistency is
+  baked into the stored record. Fix: records are now version-stamped
+  (`v: 2`); any pre-fix record passes through `consistencyScrub` at the
+  single render choke point (`renderBrief` — every surface incl. copies
+  goes through it). The scrub needs no transcript: a figure or multi-word
+  name confined to Uncertain developments may not appear unqualified in
+  trusted prose. Conservative by construction (a figure corroborated by
+  any retained development is never touched) and render-time only —
+  storage is never mutated. Deterministic proof in
+  `anna/test/audit-consistency.mjs` (3 new cases incl. the conservation
+  and no-mutation contras) and browser-QA case: seeded legacy record →
+  Last Brief → rendered opening clean, Uncertain intact, storage untouched.
+- **Entry-payload focus bug.** `applyEntryPayload` scrolled the open brief
+  to the deep-linked section, then unconditionally switched back to the
+  form screen — yanking the reader off the brief — and left a stale
+  `pendingFocus` that contaminated the next run. Deep links are an
+  advertised store feature. Fixed: scroll consumes the focus and wins.
+
+Reviewed and consciously deferred: cancellation cannot abort in-flight
+model cost (the host SDK exposes no cancel surface — zombie-mutation is
+already impossible, which is the consistency property that matters);
+save-failure mid-window edges are guarded by the checkpoint resume.
+
+v0.2.2 cut and re-pinned for review (`apps submit-review` re-pins the
+review to the newest cut). Suites: 86 node tests + 33 smoke, browser QA
+29/29, validate --strict.

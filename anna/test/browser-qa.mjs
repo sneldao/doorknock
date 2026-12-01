@@ -440,6 +440,51 @@ try {
     assert.ok(!talkSection.includes("90000"), "talk track section must not repeat the rejected figure");
   });
 
+  await ok("P1 legacy reopen — a pre-fix stored brief renders consistently through the scrub", async () => {
+    // What the reviewer's environment actually holds: a v0.2.0 record with
+    // no version stamp, the rejected figure unqualified in trusted prose,
+    // the demoted development in uncertain. Storage persists across version
+    // upgrades, so reopening it inside the fixed version must not reproduce
+    // the original finding.
+    const ts = Date.now();
+    const legacy = {
+      ts,
+      request: { subject: "Meridian Bank", meetingAt: "2026-11-30T13:00", kind: "general", notes: "" },
+      verdict: { pass: false, score: 0.67, verdictLine: "REPAIRED — 2 source-traced developments retained; 1 moved to uncertain" },
+      sources: HITS.map((h) => h.url),
+      briefing: {
+        masthead: "Sales briefing — Meridian Bank",
+        headline: "Meridian now serves 90000 enterprise clients after its settlement push",
+        situation: "Meridian announced an instant-settlement partnership. The bank reportedly serves 90000 enterprise clients.",
+        keyDevelopments: [DEV1, DEV2],
+        discussionPoints: ["Does the settlement pilot change the infrastructure roadmap?", "Probe how the 90000-client base shapes priorities."],
+        openQuestions: ["Is the Northwind partnership exclusive?", "What does the new CRO inherit mid-flight?"],
+      },
+      uncertain: [
+        { headline: "Meridian client base reportedly at 90000", summary: "Meridian is reportedly serving 90000 enterprise clients, though the figure is unconfirmed.", whyItMatters: "Scale claims shape negotiating posture.", sourceUrls: [HITS[0].url], happenedWithinWindow: true },
+      ],
+    };
+    await post("/__kv", { op: "set", key: `briefs/${ts}`, value: legacy });
+    await post("/__kv", { op: "set", key: "briefs/last", value: { key: `briefs/${ts}` } });
+    await cli("open", "about:blank");
+    await cli("open", BASE);
+    await sleep(1400);
+    await waitScreen("screen-form");
+    assert.equal(await ev('document.getElementById("last-brief-card").hidden'), false, "the legacy brief is offered");
+    await ev('document.getElementById("btn-last-brief").click()');
+    await waitScreen("screen-brief");
+    const tldr = await ev('document.getElementById("tldr")?.textContent ?? ""');
+    assert.ok(!tldr.includes("90000"), `the reopened legacy opening must not repeat the rejected figure: ${tldr.slice(0, 140)}`);
+    const zone = await ev('document.getElementById("uncertain")?.textContent ?? ""');
+    assert.ok(zone.includes("90000"), "the demoted claim stays visible — flagged — inside Uncertain");
+    const doc = await ev('document.getElementById("brief-doc").textContent');
+    const talkSection = doc.split("Talk track")[1] ?? "";
+    assert.ok(!talkSection.includes("90000"), "the reopened talk track section is clean");
+    // the stored record itself is never mutated by the scrub
+    const stored = (await post("/__dump")).kv[`briefs/${ts}`];
+    assert.ok(stored.briefing.headline.includes("90000"), "storage content is untouched — scrubbing is render-time only");
+  });
+
   await ok("entry payload prefills the form and never starts a run", async () => {
     await fresh();
     await post("/__entry", { payload: { subject: "Acme Corp", kind: "investor", notes: "series b" } });
