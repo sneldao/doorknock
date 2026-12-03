@@ -64,6 +64,8 @@ zero at demo traffic. On the Sprite, both Tavily and model traffic route
 through **Sprites connectors** (gateway-held credentials) rather than a
 self-hosted Bifrost service: the deterministic auditor is unchanged (it is
 pure in-app code), but the Bifrost virtual-key/grounding-plugin layer is not
-in the Sprite serving path. The Render deployment described in `render.yaml`
-(web + private Bifrost Docker service) is suspended — `render.yaml` remains
-the reference for the full gateway architecture.
+in the Sprite serving path. The private Bifrost Docker service on Render is suspended — `render.yaml`
+remains the reference for the full gateway architecture. The Render web service
+runs in direct-LLM mode (`LLM_BASE_URL`/`LLM_API_KEY`, no Bifrost) for the
+Kane judging window only, because the originally submitted live URL is tied to
+that service; it is scheduled to auto-suspend on 2026-12-10 (see below).

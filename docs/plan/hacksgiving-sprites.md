@@ -298,9 +298,13 @@ Credential outcome is better than the original fallback plan: both Tavily and Ne
 
 The Sprite is now the public production deployment. `url-auth` is `public`;
 the morning-briefing skill, README, Kane CI target and Kane test files all
-point at `https://doorknock-b3xki.sprites.app`. The Render services (web +
-private Bifrost) and the unrelated `meridian` service are suspended; the
-Render workspace was downgraded Pro → Hobby. Verified live on migration day:
+point at `https://doorknock-b3xki.sprites.app`. The private Bifrost service and the unrelated `meridian` service are
+suspended, and the Render workspace was downgraded Pro → Hobby. One exception:
+because free-tier conversion of existing services is impossible and the
+submitted Kane URL is tied to the original web service, that one service runs
+on Starter in direct-LLM mode during the judging window (~$0.23/day, hard cap
+one week — a launchd job on the operator's Mac auto-suspends it on 2026-12-10
+and self-removes). After that date the Sprite is the only serving deployment. Verified live on migration day:
 `/api/brief` POST → SCOUT planning, five Tavily searches through the
 connector, 25 sources, CLERK synthesis. Abuse note from the original plan
 still stands: `/api/brief` is unauthenticated, so the public URL lets anyone
