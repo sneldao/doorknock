@@ -54,3 +54,16 @@ Bifrost AI Gateway v2 · Kane CLI · fonts: Fraunces / Inter / JetBrains Mono.
 
 The design is a deliberate *intelligence brief*: paper, ink, telex rules, an
 oxblood grounding stamp. A brief should read like a document, not a dashboard.
+
+## Deployment
+
+_Current since 2026-12-03._ The public demo runs on a Fly.io **Sprite** at
+<https://doorknock-b3xki.sprites.app> — a persistent Linux machine that sleeps
+when idle and wakes on request, so hosting cost is usage-based and effectively
+zero at demo traffic. On the Sprite, both Tavily and model traffic route
+through **Sprites connectors** (gateway-held credentials) rather than a
+self-hosted Bifrost service: the deterministic auditor is unchanged (it is
+pure in-app code), but the Bifrost virtual-key/grounding-plugin layer is not
+in the Sprite serving path. The Render deployment described in `render.yaml`
+(web + private Bifrost Docker service) is suspended — `render.yaml` remains
+the reference for the full gateway architecture.

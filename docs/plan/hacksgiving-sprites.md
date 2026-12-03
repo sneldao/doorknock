@@ -293,3 +293,15 @@ Credential outcome is better than the original fallback plan: both Tavily and Ne
 - Demo uploaded unlisted: https://youtu.be/i49Sq7S7GR8
 - Social post published as a three-post X thread due to the 280-character limit; tagged/demo post: https://x.com/persidiandotcom/status/2127232795911299282
 - Hacksgiving Google Form submitted; confirmation text: "Your response has been recorded."
+
+## 2026-12-03: production migration
+
+The Sprite is now the public production deployment. `url-auth` is `public`;
+the morning-briefing skill, README, Kane CI target and Kane test files all
+point at `https://doorknock-b3xki.sprites.app`. The Render services (web +
+private Bifrost) and the unrelated `meridian` service are suspended; the
+Render workspace was downgraded Pro → Hobby. Verified live on migration day:
+`/api/brief` POST → SCOUT planning, five Tavily searches through the
+connector, 25 sources, CLERK synthesis. Abuse note from the original plan
+still stands: `/api/brief` is unauthenticated, so the public URL lets anyone
+spend connector usage — same exposure the Render demo already had.

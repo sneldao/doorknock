@@ -10,4 +10,4 @@ headless: true
 # Session: doorknock-home
 
 ## Step 1
-Go to https://doorknock-2azp.onrender.com and verify the landing page renders completely: the 'Read the room' heading, the meeting request form with subject, meeting time, meeting type and notes fields, and the Knock button are all visible
+Go to https://doorknock-b3xki.sprites.app and verify the landing page renders completely: the 'Read the room' heading, the meeting request form with subject, meeting time, meeting type and notes fields, and the Knock button are all visible

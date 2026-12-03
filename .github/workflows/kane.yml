@@ -22,7 +22,7 @@ on:
       target_url:
         description: "URL to verify"
         required: false
-        default: "https://doorknock-2azp.onrender.com"
+        default: "https://doorknock-b3xki.sprites.app"
 
 jobs:
   kane:
@@ -76,7 +76,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           KANE_CLI_USER_AGENT: github-actions-doorknock
-          TARGET_URL: ${{ inputs.target_url || vars.KANE_TARGET_URL || 'https://doorknock-2azp.onrender.com' }}
+          TARGET_URL: ${{ inputs.target_url || vars.KANE_TARGET_URL || 'https://doorknock-b3xki.sprites.app' }}
         run: |
           kane-cli testmd run tests/kane/doorknock-home_test.md \
             --agent --headless \

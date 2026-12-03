@@ -22,4 +22,4 @@ reflect the project's history, not how it is run now:
 - [plan/kane-submission.md](plan/kane-submission.md) — Kane browser-verification contest tracker
 - [plan/anna-app-builder.md](plan/anna-app-builder.md) — Anna builder program plan
 - [plan/zapier-build-week.md](plan/zapier-build-week.md) — Zapier calendar-triggered briefing spike
-- [plan/hacksgiving-sprites.md](plan/hacksgiving-sprites.md) — Fly.io Hacksgiving plan: Doorknock on a Sprite with the Tavily connector (plan only)
+- [plan/hacksgiving-sprites.md](plan/hacksgiving-sprites.md) — Fly.io Hacksgiving plan: Doorknock on a Sprite with the Tavily connector (now the production deployment)

@@ -7,7 +7,7 @@
 >
 > | Dimension | Evidence |
 > |---|---|
-> | **Ships** | Live app: https://doorknock-2azp.onrender.com · committed Kane-native suite [`tests/kane/`](../../tests/kane/) · `kane-verify / kane` is a **required** check on `main` — PRs cannot merge uncertified |
+> | **Ships** | Live app: https://doorknock-b3xki.sprites.app · committed Kane-native suite [`tests/kane/`](../../tests/kane/) · `kane-verify / kane` is a **required** check on `main` — PRs cannot merge uncertified |
 > | **Verified** | Three layers: deterministic claim-auditor ([`src/lib/gate.ts`](../../src/lib/gate.ts)) → real-browser Kane audit → evidence-policy contract [`kane/policy.yaml`](../../kane/policy.yaml) (zero failed/broken steps, every test asserting) |
 > | **Closed loop** | `hydra-loop.sse` below — Kane **failed** a sabotaged brief ("development cards have no source links"), the FIXER agent repaired it, the auditor re-gated, Kane re-verified **pass**. Literal fail → repair → re-verify, in the committed stream |
 > | **Craft** | The printable brief carries the Kane verdict stamp; `/?run=<id>` stable URLs; `DOORKNOCK_SABOTAGE` flag for honest reproduction |

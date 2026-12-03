@@ -2,8 +2,10 @@
 
 Event: https://www.kaneclihack.sh/ · Deadline **26 Nov 2026, 11:59 PM IST** (extended from 19 Nov)
 Repo: https://github.com/sneldao/doorknock (public, MIT)
-Live app: https://doorknock-2azp.onrender.com (Kane verify runs locally —
-Render has no kane-cli/Chrome; recorded evidence is the fallback)
+Live app: https://doorknock-b3xki.sprites.app (moved 2026-12-03 from Render
+to a public Fly.io Sprite for zero-cost hosting; the sprite sleeps when idle and
+wakes on request, so first hit after idle can take a few seconds. Kane verify
+runs locally — the deploy has no kane-cli/Chrome; recorded evidence is the fallback)
 
 ## Mandatory bars → where they're proven
 

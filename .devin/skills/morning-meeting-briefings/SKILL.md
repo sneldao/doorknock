@@ -22,7 +22,7 @@ Use Zapier MCP for Google Calendar and Gmail. Use direct HTTP from the agent for
 3. For at most 2 meetings, call Doorknock directly:
 
    ```bash
-   curl -N -X POST https://doorknock-2azp.onrender.com/api/brief \
+   curl -N -X POST https://doorknock-b3xki.sprites.app/api/brief \
      -H 'Content-Type: application/json' \
      -d '{"subject":"<company-or-person>","meetingAt":"<iso-time>","kind":"partnership","notes":"calendar-triggered briefing"}'
    ```

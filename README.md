@@ -6,7 +6,7 @@ Doorknock is a pre-meeting briefing agent. Tell it who you're meeting (a company
 
 *Agents propose, code disposes.*
 
-**Live:** https://doorknock-2azp.onrender.com · **Demo:** [youtu.be/Gi9SCwrX6nk](https://youtu.be/Gi9SCwrX6nk) · **Deck:** [`docs/deck/Doorknock.pdf`](docs/deck/Doorknock.pdf)
+**Live:** https://doorknock-b3xki.sprites.app · **Demo:** [youtu.be/Gi9SCwrX6nk](https://youtu.be/Gi9SCwrX6nk) · **Deck:** [`docs/deck/Doorknock.pdf`](docs/deck/Doorknock.pdf)
 
 ## Hacksgiving on Fly.io Sprites
 

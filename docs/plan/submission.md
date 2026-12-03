@@ -1,5 +1,11 @@
 # Global AI Hackathon — Doorknock submission
 
+> **Note 2026-12-03:** the live demo URL has moved to
+> <https://doorknock-b3xki.sprites.app> (Fly.io Sprite, zero-cost hosting).
+> The Render URL quoted in the submitted form below now serves nothing;
+> the deployment itself is unchanged in substance.
+
+
 Target: https://hackculture.io/hackathons/ai-global-hackathon · Problem Statement 05 (Tavily Research Agent)
 
 ## Form fields
