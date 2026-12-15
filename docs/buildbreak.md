@@ -140,6 +140,9 @@ recreated with `NEXT_PUBLIC_CONVEX_URL=https://mellow-cat-630.convex.cloud`
 public URL (Anthropic, partnership): gate REPAIRED 6/6, receipt +
 freshness present, and the run verified in Convex prod
 (`runs:listRuns` contains it; public `GET /api/runs/<id>` serves it).
-Still operator-optional: Sentry DSNs on the Sprite (no-op until set).
-Local `.env.local` points at the dev
+**Sentry deployed (2026-12-15):** project `doorknock` in org `tynf`;
+DSN on the Sprite service env (server + `NEXT_PUBLIC_` — client inlined
+via rebuild) and in local `.env.local`. Verified end-to-end: test
+events from local and from inside the Sprite both appear in Sentry
+Issues. Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
