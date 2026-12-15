@@ -280,6 +280,27 @@ function transcriptIndex(rounds: SearchRound[]): Map<string, WebHit> {
   return idx;
 }
 
+/** Quote-lock normalisation (Terkini pattern): case, whitespace and curly
+ *  punctuation differences don't break a verbatim match, wording does. */
+export function normalizeQuoteText(s: string): string {
+  return s
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** The evidence-quote lock: a development's `evidenceQuote` stands only if
+ *  it appears word-for-word in the excerpt of a source it actually cites.
+ *  A paraphrase — however faithful — is model wording, not evidence. */
+export function quoteSupported(quote: string, hits: WebHit[]): boolean {
+  const q = normalizeQuoteText(quote);
+  if (q.length < 8) return false;
+  return hits.some((h) => normalizeQuoteText(hitEvidence(h)).includes(q));
+}
+
 function allowedFigures(context?: string): Set<string> {
   // "30" is the sweep window itself — "in the last 30 days" is always true.
   return new Set([...figures(context ?? ""), "30"]);
@@ -354,6 +375,22 @@ export function auditBriefing(
         urls: known,
       });
       continue; // a real citation does not rescue invented numbers
+    }
+
+    // Evidence-quote lock: a stated quote must appear verbatim in a cited
+    // excerpt. Checked only when the development carries one — older
+    // artifacts without the field are audited on figures/names as before.
+    if (
+      d.evidenceQuote &&
+      !quoteSupported(d.evidenceQuote, known.map((u) => index.get(normalizeUrl(u))!))
+    ) {
+      findings.push({
+        kind: "unsupported_quote",
+        field: "keyDevelopments",
+        detail: `“${d.headline}” quotes “${d.evidenceQuote}” — not word-for-word in any cited excerpt.`,
+        urls: known,
+      });
+      continue;
     }
 
     // Names audit the whole transcript: a name from model memory appears
@@ -459,16 +496,19 @@ export function auditBriefing(
   const score = sourced / dev.length;
   const blocking = (f: GateFinding) =>
     f.kind === "unsourced" || f.kind === "unknown_source" || f.kind === "unsupported_figure"
-    || f.kind === "unsupported_name" || f.kind === "misattributed_name" || f.kind === "stale_source";
+    || f.kind === "unsupported_name" || f.kind === "misattributed_name" || f.kind === "unsupported_quote"
+    || f.kind === "stale_source";
   const pass = score >= GATE_THRESHOLD && findings.every((f) => !blocking(f));
 
   const figCount = findings.filter((f) => f.kind === "unsupported_figure").length;
   const nameCount = findings.filter((f) => f.kind === "unsupported_name").length;
   const staleCount = findings.filter((f) => f.kind === "stale_source").length;
   const misattrCount = findings.filter((f) => f.kind === "misattributed_name").length;
+  const quoteCount = findings.filter((f) => f.kind === "unsupported_quote").length;
   const bits = [
     figCount ? `${figCount} unsupported figure finding${figCount === 1 ? "" : "s"}` : "",
     nameCount ? `${nameCount} unsupported name finding${nameCount === 1 ? "" : "s"}` : "",
+    quoteCount ? `${quoteCount} unsupported quote finding${quoteCount === 1 ? "" : "s"}` : "",
     staleCount ? `${staleCount} stale source${staleCount === 1 ? "" : "s"}` : "",
     misattrCount ? `${misattrCount} misattributed name${misattrCount === 1 ? "" : "s"}` : "",
   ].filter(Boolean).join("; ");
@@ -485,7 +525,8 @@ export function rejectionReport(verdict: GateVerdict): string {
     .filter(
       (f) =>
         f.kind === "unsourced" || f.kind === "unknown_source" || f.kind === "unsupported_figure"
-        || f.kind === "unsupported_name" || f.kind === "misattributed_name" || f.kind === "stale_source",
+        || f.kind === "unsupported_name" || f.kind === "misattributed_name" || f.kind === "unsupported_quote"
+        || f.kind === "stale_source",
     )
     .map((f) => `- ${f.detail}`);
   return [
@@ -496,6 +537,7 @@ export function rejectionReport(verdict: GateVerdict): string {
     "Remove any number, amount, percentage or date that is not present in the excerpts of the sources your developments cite — this rule covers the headline, situation, discussion points, open questions and talk track too, not only the developments.",
     "Remove any person, company or product name that is not present in the excerpts of the cited sources or the meeting details.",
     "Cite the source that names them, or remove the name.",
+    "evidenceQuote must be copied word-for-word from a cited excerpt (title or snippet) — a paraphrase fails the quote lock. Copy it exactly or drop the field.",
     "Do not invent URLs. Do not add claims without a transcript source. Keep only what you can trace.",
   ].join("\n");
 }
@@ -554,7 +596,11 @@ export function repairBriefing(
             return days.every((t) => t !== null) && days.every((t) => now - t! > STALE_DAYS * 86_400_000);
           })()
         : false;
-    if (traced && bad.length === 0 && badNames.length === 0 && misplaced.length === 0 && !stale) keep.push(d);
+    const badQuote =
+      traced &&
+      !!d.evidenceQuote &&
+      !quoteSupported(d.evidenceQuote, known.map((u) => index.get(normalizeUrl(u))!));
+    if (traced && bad.length === 0 && badNames.length === 0 && misplaced.length === 0 && !stale && !badQuote) keep.push(d);
     else uncertain.push(d);
   }
 

@@ -1,6 +1,7 @@
 import { runBriefing, type RunResult } from "@/lib/crew";
 import { kaneAvailable, kaneEnabled } from "@/lib/kane";
 import { llmEnabled } from "@/lib/llm";
+import { captureServerError } from "@/lib/sentry-capture";
 import { newRunId, saveRun } from "@/lib/runs";
 import { tavilyEnabled } from "@/lib/tavily";
 
@@ -48,33 +49,20 @@ export async function POST(req: Request): Promise<Response> {
           encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
         );
       };
+      // The store is async (Convex or in-memory): hold the `done` event
+      // until the run is persisted, so the runId in it always resolves.
+      let pendingDone: Record<string, unknown> | null = null;
+      const getPendingDone = (): Record<string, unknown> | null => pendingDone;
       const emit = (e: unknown) => {
         const typed = e as { type: string };
-        if (typed.type === "done") {
-          // Persist the finished run so it re-opens at /?run=<id> — the
-          // stable URL Kane CLI audits in a real browser.
-          const result = captured;
-          if (result) {
-            // Demo affordance: DOORKNOCK_SABOTAGE=strip-source-links injects a
-            // real defect into the artifact (every development loses its
-            // source links) so Kane CLI has something true to catch and the
-            // FIXER loop has something real to repair. Off by default.
-            if (process.env.DOORKNOCK_SABOTAGE === "strip-source-links") {
-              for (const d of result.briefing.keyDevelopments) d.sourceUrls = [];
-            }
-            const runId = newRunId();
-            saveRun({ id: runId, ...result, createdAt: Date.now() });
-            send("done", {
-              ...(typed as object),
-              runId,
-              autoVerify,
-            });
-            return;
-          }
+        if (typed.type === "done" && captured) {
+          pendingDone = typed as Record<string, unknown>;
+          return;
         }
         send(typed.type, typed);
       };
       let captured: RunResult | null = null;
+      const getCaptured = (): RunResult | null => captured;
       try {
         await runBriefing(
           body,
@@ -83,7 +71,24 @@ export async function POST(req: Request): Promise<Response> {
             captured = r;
           },
         );
+        // `captured`/`pendingDone` are assigned from runBriefing callbacks —
+        // read them through helpers so TS doesn't narrow them to null.
+        const result = getCaptured();
+        const donePayload = getPendingDone();
+        if (donePayload && result) {
+          // Demo affordance: DOORKNOCK_SABOTAGE=strip-source-links injects a
+          // real defect into the artifact (every development loses its
+          // source links) so Kane CLI has something true to catch and the
+          // FIXER loop has something real to repair. Off by default.
+          if (process.env.DOORKNOCK_SABOTAGE === "strip-source-links") {
+            for (const d of result.briefing.keyDevelopments) d.sourceUrls = [];
+          }
+          const runId = newRunId();
+          await saveRun({ id: runId, ...result, createdAt: Date.now() });
+          send("done", { ...donePayload, runId, autoVerify });
+        }
       } catch (err) {
+        await captureServerError(err, { route: "api/brief" });
         send("error", {
           type: "error",
           message: err instanceof Error ? err.message : "The crew hit an unexpected failure.",

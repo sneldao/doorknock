@@ -53,6 +53,10 @@ export const DevelopmentSchema = z.object({
   whyItMatters: z.string().trim().min(10).max(400),
   sourceUrls: z.array(z.string().trim().min(8).max(400)).min(1).max(6),
   happenedWithinWindow: z.boolean(),
+  // Verbatim evidence lock (Terkini pattern): when present, this exact
+  // sentence must appear in a cited excerpt or the development fails audit.
+  // Optional so older artifacts and hand-built fixtures keep parsing.
+  evidenceQuote: z.string().trim().min(8).max(320).optional(),
 });
 export type Development = z.infer<typeof DevelopmentSchema>;
 
@@ -82,6 +86,21 @@ export const BriefingSchema = z.object({
 });
 export type Briefing = z.infer<typeof BriefingSchema>;
 
+// ── Freshness (display-only, deterministic) ─────────────────────────────────
+// Computed in code from cited sources' published dates — never model output.
+// recheckBy = newest cited source + 30 days (one sweep window).
+
+export type FreshnessBand = "fresh" | "aging" | "stale" | "undated";
+
+export interface DevelopmentFreshness {
+  headline: string;
+  band: FreshnessBand;
+  newestPublished?: string; // YYYY-MM-DD of the newest cited source
+  ageDays?: number;
+  recheckBy?: string; // YYYY-MM-DD — re-run the sweep after this date
+  label: string;
+}
+
 // ── Source recency (display-only) ────────────────────────────────────────────
 
 export interface SourceMeta {
@@ -101,6 +120,7 @@ export interface GateFinding {
     | "unsupported_figure"
     | "unsupported_name"
     | "misattributed_name"
+    | "unsupported_quote"
     | "stale_source";
   /** Briefing field the finding applies to (set for per-field findings). */
   field?: string;
@@ -165,6 +185,10 @@ export type RunEvent =
       sources: string[];
       /** Per-source title + published date for recency stamps. */
       sourceMeta: SourceMeta[];
+      /** Per-development freshness band + recheck-by date (deterministic). */
+      freshness?: DevelopmentFreshness[];
+      /** SHA-256 over the canonical finished run (tamper-evident receipt). */
+      receipt?: string;
     }
   | { type: "kane"; attempt: number; verdict: KaneVerdict }
   | { type: "verifyDone"; runId: string; verdict: KaneVerdict; repairs: number }

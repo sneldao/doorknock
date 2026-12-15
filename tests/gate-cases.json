@@ -2429,5 +2429,184 @@
       }
     },
     "today": "2026-11-20"
+  },
+  {
+    "name": "passes an evidence quote copied word-for-word from a cited excerpt",
+    "rounds": [
+      {
+        "query": "Acme Corp news",
+        "topic": "news",
+        "days": 30,
+        "hits": [
+          {
+            "title": "Acme raises Series C",
+            "url": "https://news.example.com/acme-series-c",
+            "snippet": "Acme Corp raised $40 million in a Series C led by North Peak Capital, the company announced Tuesday.",
+            "published": "2026-11-10",
+            "days": 30
+          },
+          {
+            "title": "Acme hires new CFO",
+            "url": "https://news.example.com/acme-cfo",
+            "snippet": "Acme Corp appointed Dana Reyes as chief financial officer.",
+            "published": "2026-11-05",
+            "days": 30
+          }
+        ]
+      }
+    ],
+    "briefing": {
+      "masthead": "General briefing — Acme Corp",
+      "headline": "Acme is moving fast",
+      "situation": "Acme has changed materially in the last month across several fronts.",
+      "keyDevelopments": [
+        {
+          "headline": "Acme raises Series C",
+          "summary": "Acme raised a fresh round led by North Peak Capital, per the announcement.",
+          "whyItMatters": "Fresh capital changes what Acme can commit to.",
+          "sourceUrls": [
+            "https://news.example.com/acme-series-c"
+          ],
+          "happenedWithinWindow": true,
+          "evidenceQuote": "Acme Corp raised $40 million in a Series C led by North Peak Capital"
+        }
+      ],
+      "discussionPoints": [
+        "Ask about the Series C."
+      ],
+      "openQuestions": [
+        "What does the raise imply?"
+      ]
+    },
+    "expect": {
+      "pass": true,
+      "score": 1,
+      "kinds": []
+    },
+    "today": "2026-11-20"
+  },
+  {
+    "name": "rejects a paraphrased evidence quote (quote lock)",
+    "rounds": [
+      {
+        "query": "Acme Corp news",
+        "topic": "news",
+        "days": 30,
+        "hits": [
+          {
+            "title": "Acme raises Series C",
+            "url": "https://news.example.com/acme-series-c",
+            "snippet": "Acme Corp raised $40 million in a Series C led by North Peak Capital, the company announced Tuesday.",
+            "published": "2026-11-10",
+            "days": 30
+          },
+          {
+            "title": "Acme hires new CFO",
+            "url": "https://news.example.com/acme-cfo",
+            "snippet": "Acme Corp appointed Dana Reyes as chief financial officer.",
+            "published": "2026-11-05",
+            "days": 30
+          }
+        ]
+      }
+    ],
+    "briefing": {
+      "masthead": "General briefing — Acme Corp",
+      "headline": "Acme is moving fast",
+      "situation": "Acme has changed materially in the last month across several fronts.",
+      "keyDevelopments": [
+        {
+          "headline": "Acme raises Series C",
+          "summary": "Acme raised a fresh round led by North Peak Capital, per the announcement.",
+          "whyItMatters": "Fresh capital changes what Acme can commit to.",
+          "sourceUrls": [
+            "https://news.example.com/acme-series-c"
+          ],
+          "happenedWithinWindow": true,
+          "evidenceQuote": "Acme secured forty million dollars this week"
+        }
+      ],
+      "discussionPoints": [
+        "Ask about the Series C."
+      ],
+      "openQuestions": [
+        "What does the raise imply?"
+      ]
+    },
+    "expect": {
+      "pass": false,
+      "score": 0,
+      "kinds": [
+        "unsupported_quote"
+      ],
+      "repaired": {
+        "kept": 0,
+        "uncertain": 1
+      }
+    },
+    "today": "2026-11-20",
+    "context": "Acme Corp Series C"
+  },
+  {
+    "name": "rejects an evidence quote from a source the development does not cite",
+    "rounds": [
+      {
+        "query": "Acme Corp news",
+        "topic": "news",
+        "days": 30,
+        "hits": [
+          {
+            "title": "Acme raises Series C",
+            "url": "https://news.example.com/acme-series-c",
+            "snippet": "Acme Corp raised $40 million in a Series C led by North Peak Capital, the company announced Tuesday.",
+            "published": "2026-11-10",
+            "days": 30
+          },
+          {
+            "title": "Acme hires new CFO",
+            "url": "https://news.example.com/acme-cfo",
+            "snippet": "Acme Corp appointed Dana Reyes as chief financial officer.",
+            "published": "2026-11-05",
+            "days": 30
+          }
+        ]
+      }
+    ],
+    "briefing": {
+      "masthead": "General briefing — Acme Corp",
+      "headline": "Acme is moving fast",
+      "situation": "Acme has changed materially in the last month across several fronts.",
+      "keyDevelopments": [
+        {
+          "headline": "Acme raises Series C",
+          "summary": "Acme raised a fresh round led by North Peak Capital, per the announcement.",
+          "whyItMatters": "Fresh capital changes what Acme can commit to.",
+          "sourceUrls": [
+            "https://news.example.com/acme-series-c"
+          ],
+          "happenedWithinWindow": true,
+          "evidenceQuote": "Acme Corp appointed Dana Reyes as chief financial officer."
+        }
+      ],
+      "discussionPoints": [
+        "Ask about the Series C."
+      ],
+      "openQuestions": [
+        "What does the raise imply?"
+      ]
+    },
+    "expect": {
+      "pass": false,
+      "score": 0,
+      "kinds": [
+        "unsupported_quote"
+      ],
+      "repaired": {
+        "kept": 0,
+        "uncertain": 1
+      }
+    },
+    "today": "2026-11-20",
+    "context": "Acme Corp Series C"
   }
 ]

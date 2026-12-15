@@ -7,6 +7,9 @@ import {
   onGateway,
   readGroundingVerdict,
 } from "./grounding";
+import { firecrawlEnabled, firecrawlSearch } from "./firecrawl";
+import { freshnessForBriefing } from "./freshness";
+import { runReceipt } from "./receipt";
 import { dedupedHits, EXCERPT_CHARS, runSearchRounds, transcriptUrls } from "./tavily";
 import {
   BriefRequestSchema,
@@ -16,9 +19,11 @@ import {
   type BriefRequest,
   type Briefing,
   type Development,
+  type DevelopmentFreshness,
   type GateVerdict,
   type RunEvent,
   type SearchRound,
+  type WebHit,
   type SourceMeta,
 } from "./types";
 
@@ -81,6 +86,10 @@ export interface RunResult {
   gate: GateVerdict;
   sources: string[];
   sourceMeta: SourceMeta[];
+  /** Deterministic freshness band + recheck-by date per development. */
+  freshness: DevelopmentFreshness[];
+  /** SHA-256 tamper-evident receipt over the canonical finished run. */
+  receipt: string;
   rounds: SearchRound[];
   context: string;
   today: string;
@@ -145,6 +154,22 @@ export async function runBriefing(
     emit({ type: "search", query: r.query, topic: r.topic, days: r.days, hits: r.hits.length });
   });
 
+  // Firecrawl (BuildBreak partner) — one additive web+news round when a
+  // key is configured. Same sealed transcript, same auditor; a failure
+  // here degrades to Tavily-only, never kills the sweep.
+  if (firecrawlEnabled()) {
+    const fcQuery = `${req.subject} news`;
+    let fcHits: WebHit[] = [];
+    try {
+      fcHits = await firecrawlSearch(fcQuery, { limit: 5, days: 30 });
+    } catch (err) {
+      console.warn("firecrawl round failed:", err instanceof Error ? err.message : err);
+    }
+    const fcRound: SearchRound = { query: fcQuery, topic: "news", days: 30, hits: fcHits };
+    rounds.push(fcRound);
+    emit({ type: "search", query: `${fcQuery} (Firecrawl)`, topic: "news", days: 30, hits: fcHits.length });
+  }
+
   const hits = dedupedHits(rounds);
   const urls = transcriptUrls(rounds);
   emit({ type: "sources", urls: [...urls] });
@@ -183,6 +208,7 @@ export async function runBriefing(
       `Cluster these hits into distinct developments from the LAST 30 DAYS (launches, hires, funding, partnerships, notable news).`,
       `Rules:`,
       `- Every development MUST cite 1-6 sourceUrls copied EXACTLY from the transcript above. Never invent or modify a URL.`,
+      `- Every development MUST carry evidenceQuote: one sentence copied WORD-FOR-WORD from the title or snippet of a cited source (max 320 chars). The auditor rejects any quote that is not verbatim in a cited excerpt — paraphrases fail.`,
       `- If a hit is relevant background but older than ~30 days, fold it into "context" instead — and never mark such an item happenedWithinWindow.`,
       `- Set happenedWithinWindow true only if the sources support that the development occurred in the last 30 days.`,
       `- "context" is one steady-state paragraph on the subject (who they are, what the company does) — no claims of recent change.`,
@@ -202,6 +228,7 @@ export async function runBriefing(
     ``,
     `Write the briefing. Rules:`,
     `- keyDevelopments: at most 6 — re-craft the developments above for the meeting at hand; copy each sourceUrls array EXACTLY as given — do not add, remove, or edit any URL.`,
+    `- Copy each development's evidenceQuote EXACTLY as given — word-for-word from the cited excerpt. Never paraphrase a quote; the auditor rejects non-verbatim quotes.`,
     `- Only developments with happenedWithinWindow=true belong in keyDevelopments.`,
     `- masthead: a short field-tag for the top of the brief (e.g. "Partnership briefing — <subject>").`,
     `- headline: the single most meeting-relevant line, one sentence.`,
@@ -264,6 +291,20 @@ export async function runBriefing(
   };
 
   const sourceMeta = buildSourceMeta(rounds);
+  const publishedByUrl = new Map(sourceMeta.map((m) => [m.url.trim().toLowerCase(), m.published]));
+  const freshness = freshnessForBriefing(
+    [...briefingWithRepair.keyDevelopments, ...uncertain],
+    publishedByUrl,
+    today,
+  );
+  const receipt = runReceipt({
+    briefing: briefingWithRepair,
+    uncertain,
+    gate: verdict.verdictLine,
+    sources: [...transcriptUrls(rounds)],
+    sourceMeta,
+    today,
+  });
 
   onResult?.({
     request: req,
@@ -272,6 +313,8 @@ export async function runBriefing(
     gate: verdict,
     sources: [...transcriptUrls(rounds)],
     sourceMeta,
+    freshness,
+    receipt,
     rounds,
     context,
     today,
@@ -284,6 +327,8 @@ export async function runBriefing(
     gate: verdict,
     sources: [...transcriptUrls(rounds)],
     sourceMeta,
+    freshness,
+    receipt,
   });
 }
 

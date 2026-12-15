@@ -24,7 +24,8 @@ The underlying briefing engine predates Hacksgiving; the Sprite deployment, conn
 - **Meeting context in** — company or person, meeting time, meeting type (sales / partnership / investor / BD / general)
 - **30-day research out** — a multi-query Tavily sweep restricted to the preceding 30 days (news, launches, hires, funding, partnerships)
 - **One-page briefing** — headline, situation, key developments, discussion points, open questions
-- **Every claim traced** — nothing ships that doesn't trace to a fetched source; untraceable material is moved to a clearly-flagged *uncertain* section, never silently deleted
+- **Every claim traced** — nothing ships that doesn't trace to a fetched source; untraceable material is moved to a clearly-flagged *uncertain* section, never silently deleted. Developments carry a verbatim `evidenceQuote` that must appear word-for-word in a cited excerpt or the development fails audit
+- **Freshness + receipt** — each development shows a deterministic freshness band and a *recheck-by* date (newest cited source + 30 days), and every run carries a SHA-256 receipt over the brief + sealed sources
 
 ## How it works
 
@@ -33,7 +34,7 @@ The underlying briefing engine predates Hacksgiving; the Sprite deployment, conn
 | **SCOUT** | Derives queries from the meeting context and runs the Tavily sweep |
 | **CLERK** | Clusters the hits into distinct developments, each citing exact transcript URLs |
 | **SCRIBE** | Writes the one-page brief |
-| **AUDITOR** | Deterministic code, no model — rejects claims that don't trace to the sealed transcript, including invented figures and names |
+| **AUDITOR** | Deterministic code, no model — rejects claims that don't trace to the sealed transcript, including invented figures, names and non-verbatim quotes |
 | **KANE / FIXER** | Kane CLI opens the finished brief in real Chrome and audits that it renders; on failure the FIXER rewrites against the transcript and the loop re-verifies |
 
 The whole run streams live over SSE — you watch each query fly and the auditor's verdicts land, including the rejections.

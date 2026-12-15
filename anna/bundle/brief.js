@@ -132,7 +132,7 @@ export function buildDraftPrompt(req, rounds, today) {
     `  "masthead": "<short field-tag, e.g. \\"Partnership briefing — <subject>\\", 6-140 chars>",`,
     `  "headline": "<the single most meeting-relevant line, one sentence, 8-160 chars>",`,
     `  "situation": "<two-to-four sentences situating the reader, 30-900 chars>",`,
-    `  "keyDevelopments": [ { "headline": "<8-200 chars>", "summary": "<20-900 chars>", "whyItMatters": "<10-400 chars>", "sourceUrls": ["<1-6 URLs copied EXACTLY from the transcript>"], "happenedWithinWindow": <true|false> } ],`,
+    `  "keyDevelopments": [ { "headline": "<8-200 chars>", "summary": "<20-900 chars>", "whyItMatters": "<10-400 chars>", "sourceUrls": ["<1-6 URLs copied EXACTLY from the transcript>"], "happenedWithinWindow": <true|false>, "evidenceQuote": "<one sentence copied WORD-FOR-WORD from a cited title/snippet, max 320 chars>" } ],`,
     `  "discussionPoints": ["<2-6 concrete talking points, 10-280 chars each>"],`,
     `  "openQuestions": ["<2-6 questions to resolve before walking in, 10-280 chars each>"]`,
     `}`,
@@ -140,6 +140,7 @@ export function buildDraftPrompt(req, rounds, today) {
     `Rules:`,
     `- keyDevelopments: 1-6 items, only developments whose sources place them in the last 30 days (happenedWithinWindow true).`,
     `- Every sourceUrls entry copied EXACTLY from the transcript above. Never invent or modify a URL.`,
+    `- evidenceQuote copied WORD-FOR-WORD from a cited title or snippet — paraphrases fail the auditor's quote lock.`,
     `- Use no number, amount, percentage or date that is not in the excerpts above or the meeting details — an auditor rejects unsupported figures.
 - Preserve the exact metric wording from the excerpt — its noun, unit, period and qualifiers: if the source says orders, write orders, not sales; if it says weekly, do not write monthly.`,
     `- Name no person, company or product that is not in the excerpts above or the meeting details.`,
@@ -207,13 +208,21 @@ export function parseBriefing(text) {
       .filter((u) => u.length >= 8 && u.length <= 400)
       .slice(0, 6);
     if (urls.length < 1) continue; // drop, don't fail
-    devs.push({
+    const dev = {
       headline: dh,
       summary: ds,
       whyItMatters: dw,
       sourceUrls: urls,
       happenedWithinWindow: coerceFlag(d.happenedWithinWindow),
-    });
+    };
+    // Evidence-quote lock field: keep only a plausible verbatim quote; the
+    // deterministic gate decides whether it actually appears in a cited
+    // excerpt. Absent/garbled quotes are dropped here, never invented.
+    if (typeof d.evidenceQuote === "string") {
+      const q = trunc(d.evidenceQuote, 320);
+      if (q.length >= 8) dev.evidenceQuote = q;
+    }
+    devs.push(dev);
   }
   if (devs.length < 1) throw new DraftError("bad keyDevelopments");
   const list = (v, name) => {

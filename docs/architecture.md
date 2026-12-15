@@ -36,6 +36,23 @@ Browser ──POST /api/brief (SSE)──▶ Next.js route handler
   `nemotron-3-super-120b-a12b` via Nebius, behind Bifrost.
 - **Kane CLI** — real-browser verification of the rendered brief; see
   [verification.md](verification.md).
+- **Convex** (BuildBreak) — durable run storage (`convex/runs.ts`):
+  finished briefs persist beyond process restarts/Sprite sleep, with a
+  6-hour cleanup cron replacing the old in-memory TTL. `src/lib/runs.ts`
+  is dual-mode: Convex when `CONVEX_URL`/`NEXT_PUBLIC_CONVEX_URL` is set,
+  in-memory fallback otherwise. See [buildbreak.md](buildbreak.md).
+- **Firecrawl** (BuildBreak partner) — one additive web+news search
+  round per brief (`src/lib/firecrawl.ts`, `FIRECRAWL_API_KEY`-gated)
+  joining the same sealed transcript the auditor gates. Tavily remains
+  the primary sweep.
+- **Sentry** (BuildBreak partner) — `@sentry/nextjs` instrumentation
+  (`src/instrumentation.ts`, DSN-guarded init, `onRequestError` +
+  route-level `captureServerError`). No-op without a DSN.
+- **Freshness + receipt** — deterministic display layer (no model):
+  per-development freshness band + recheck-by date from cited sources'
+  published dates (`src/lib/freshness.ts`), and a SHA-256 run receipt over
+  the canonical finished run (`src/lib/receipt.ts`). Patterns inherited
+  from the 2026 contest winners — see [postmortems.md](postmortems.md).
 
 ## Routes
 

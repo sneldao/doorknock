@@ -52,3 +52,11 @@ Built 15 November 2026, inside the hackathon build window. MIT, open source, tes
 - [x] Upload PPT + (optional) video link in the Submissions tab — submission `6afbb6b581c08db9f87827d0` saved 2026-11-17 as combined entry: primary PS **Open-Source Bifrost Gateway** + Tavily integration **Pre-Meeting Briefing Agent**, GitHub link, `Doorknock.pdf`, video `https://youtu.be/hsBm8ZDyWZc` (unlisted). Status **Pending** — final "Submit for Evaluation" left for the human
 - [ ] Confirm team members on the hackathon dashboard (up to 4)
 - [x] Click "Submit for Evaluation" before Nov 21 11:59 PM (required for judging) — done 2026-11-17
+
+## Outcome (2026-12-15)
+
+Did not place. Winners judged live 28–29 Nov: Bifrost 🥇 vulcan
+("RelayProof"), 🥈 Sunflower, 🥉 felix felicis; Tavily 🥇 Terkini,
+🥈 LumaSuri, 🥉 FreshGate — narrow freshness/verification tools, mostly
+gateway-native plugins. Full post-mortem, winning repos and inherited
+patterns (evidence-quote lock, freshness/recheck-by): [`../postmortems.md`](../postmortems.md).

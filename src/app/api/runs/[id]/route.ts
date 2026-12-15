@@ -10,7 +10,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   const { id } = await params;
-  const run = getRun(id);
+  const run = await getRun(id);
   if (!run) {
     return Response.json({ error: "run not found or expired" }, { status: 404 });
   }
@@ -21,5 +21,7 @@ export async function GET(
     gate: run.gate,
     sources: run.sources,
     sourceMeta: run.sourceMeta ?? [],
+    freshness: run.freshness ?? [],
+    receipt: run.receipt ?? null,
   });
 }

@@ -1,0 +1,138 @@
+# Build Break (buildbreak.sh) — opportunity note
+
+> Decision record written 2026-12-15. Event runs 2026-12-14 → 2027-01-15.
+
+## Event facts
+
+- Five-week virtual build event run by Convex with 12 partners (WorkOS,
+  Firecrawl, Daytona, Treg, Photon, Composio, Mastra, AssemblyAI, Revyl,
+  Supermemory, Entire, Sentry). $18k+ total prizes; a new prize unlocks each
+  Monday. Winners announced 2027-01-22.
+- Rules: build with the Convex + partner stack. Submit a live URL + public
+  GitHub repo via buildbreak.sh sign-in. One submission per person/team per
+  week; the same app may be re-entered in later weeks. Teams max 2. 18+.
+- Weeks 1–4 close Sunday 11:59 PM PT; Week 5 / final deadline Fri 2027-01-15
+  5:00 PM PT. Machine-readable event reference: https://buildbreak.sh/llms-full.txt
+- Judges verify the repo actually uses the partner stack — integrations must
+  be real, not claimed.
+
+## Fit for Doorknock
+
+Medium — strong product shape, wrong backend today:
+
+- Pre-meeting briefing agent (research crew + deterministic auditor) — very
+  on-theme for the partner judges. Live: https://doorknock-b3xki.sprites.app
+- Public repo: `sneldao/doorknock`. Next.js app hosted on Fly Sprites.
+
+Gaps before submitting:
+
+- **No Convex** — Build Break requires a Convex app. The work is adding a
+  Convex backend for briefing storage/history/sharing and rewiring data
+  access; the current persistence layer must be inventoried first.
+- Partner adds that map naturally:
+  - **Firecrawl** — could augment or replace the Tavily news sweep (Firecrawl
+    is a partner; Tavily is not).
+  - **WorkOS** — auth for saved briefings / team features.
+  - **Sentry** — error monitoring.
+  - **Composio** — calendar/contact enrichment for the "who you're meeting"
+    input.
+- Realistic scope: ~1 week for Convex port + 1–2 partner integrations.
+  Enter Week 3+ rather than Week 1 unless the port goes fast.
+- Same app may be re-entered in later weeks — could submit an early Convex
+  version in Week 2 and iterate.
+
+## Persistence inventory (2026-12-15)
+
+Current storage is a single-process in-memory Map — the thing a Convex
+port replaces. Verified in the working tree:
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Run store | `src/lib/runs.ts` | `Map` in module scope; TTL 24h, cap 24 runs (oldest evicted). Lost on process restart / Sprite wake |
+| Stored shape | `StoredRun` (`runs.ts:7-21`) | request, briefing, uncertain, gate, sources, sourceMeta, freshness?, receipt?, rounds (full search transcript), context, today, createdAt |
+| Save (brief) | `src/app/api/brief/route.ts:66` | `saveRun({ id: newRunId(), ...result })` from the crew's `RunResult` |
+| Save (Kane repair) | `src/app/api/verify/route.ts` | `getRun` → FIXER repair → re-audit → `saveRun` under a new id (freshness + receipt recomputed) |
+| Read (one) | `src/app/api/runs/[id]/route.ts` | backs the stable `/?run=<id>` URL Kane audits |
+| Read (library) | `src/app/api/runs/route.ts` | `listRuns()` — upcoming-meeting-first summaries for the desk library |
+| Morning artifacts | `scripts/morning-brief.mjs` | Filesystem on the Sprite (`briefs/YYYY-MM-DD/...`): digest.md, result.json, run.sse, metadata.json (SHA-256 + receipt). Outside `runs.ts`; unaffected by a Convex port unless we choose to mirror them |
+| Anna app | `anna/` | Separate Anna host storage — out of scope for the web Convex port |
+
+Consequences for the port:
+
+- **Three call sites** own all persistence (`brief`, `verify`, `runs/*`) —
+  the seam is small. Server-side Convex (`ConvexHttpClient` mutations/
+  queries from the route handlers) replaces `saveRun/getRun/listRuns`
+  without touching the crew, gate, or UI contracts.
+- **Convex id becomes the `?run=` id.** `?run=<convexId>` keeps Kane's
+  stable-URL audit working; no UI change.
+- **`rounds` is the heavy field** (full Tavily transcript, needed by the
+  verify/repair path). Store it in the Convex doc (any/vector of hits) or
+  keep repair server-side only — decision at build time; do not drop it
+  silently, `POST /api/verify` depends on it.
+- **TTL/cap become a scheduled cleanup mutation** (Convex cron) instead
+  of process-local eviction — also fixes runs vanishing on Sprite sleep.
+
+## Scoped plan
+
+1. **Week 2 target (close Sun 20 Dec week → submit by Week 2 close):**
+   minimal real Convex port — `convex/schema.ts` (briefs table mirroring
+   `StoredRun`), `convex/runs.ts` (save/get/list mutations+queries),
+   route handlers rewired server-side. Judges verify the stack is real,
+   so `convex/` must be committed and actually called.
+2. **Cheapest credible partner add:** Sentry (error monitoring in the
+   Next app + Convex actions) — hours, not days. Firecrawl only as an
+   *additional* sweep source if time remains (replacing Tavily risks the
+   gate's evidence shape); WorkOS auth is a later-week stretch.
+3. **Re-enter later weeks** with the same app (allowed): Week 3+
+   add partner depth / saved-brief library on Convex queries.
+
+## Decisions recorded (2026-12-15)
+
+- **Plan only for now** — inventory + scoped plan above; no scaffolding
+  this pass. Revisit the target week when work resumes (Week 2 minimal
+  vs Week 3 fuller — see Scoped plan).
+- **Partner preference: Sentry + Firecrawl** beyond Convex — Sentry for
+  error monitoring, Firecrawl as an additional sweep source alongside
+  Tavily (not a replacement; gate evidence shape stays intact).
+- **Convex deployment: deferred** — decide/create later. When created,
+  credentials are server-side env on the Sprite (`CONVEX_URL` + deploy
+  key; never client-exposed keys beyond the publishable client config).
+
+## Implemented (2026-12-15)
+
+Executed after the plan-only decision above (superseded). Verification:
+web tests 85 pass, typecheck + lint clean (warnings only in generated
+files), production build succeeds, Convex functions deploy clean to
+cloud dev + prod deployments (below), and the Convex read path was
+smoke-tested live (`/api/runs` answered from Convex; missing run →
+404; save/get round-trip on dev).
+
+- **Convex** — `convex/schema.ts` (`briefs` + `by_runId`/`by_createdAt`
+  indexes), `convex/runs.ts` (object-form `saveRun` upsert by runId,
+  index-backed `getRun`, bounded `listRuns`, `cleanupOldRuns`),
+  `convex/crons.ts` (6h cleanup replacing the in-memory TTL).
+  `src/lib/runs.ts` is now an async dual-mode store: Convex when
+  `CONVEX_URL`/`NEXT_PUBLIC_CONVEX_URL` is set, in-memory fallback
+  otherwise. Public `?run=` ids unchanged.
+- **Firecrawl** — `src/lib/firecrawl.ts` (`POST /v2/search`, web+news,
+  `qdr:m`); one additive round per brief joins the sealed Tavily
+  transcript when `FIRECRAWL_API_KEY` is set. Same auditor/gate.
+- **Sentry** — `@sentry/nextjs` (v11): `src/instrumentation.ts`
+  (`register`/`onRequestError`), server/edge/client configs,
+  `withSentryConfig` from `@sentry/nextjs/config` only when a DSN is
+  set, `captureServerError` wired into brief/verify error paths.
+  No-op without a DSN.
+
+**Cloud deployments (created 2026-12-15, signed-in CLI):** project
+`papa-jams-17d93/doorknock` — dev `bold-echidna-240.convex.cloud`,
+prod (default) `mellow-cat-630.convex.cloud`. Functions pushed to
+both (`npx convex dev --once`, `npx convex deploy --yes`) and verified
+over the client API: `listRuns` empty on both, save/get round-trip on
+dev. Dashboard: <https://dashboard.convex.dev/t/papa-jams-17d93/doorknock>
+
+**Remaining to go live (operator):** commit/push this code (the Sprite
+runs a GitHub checkout and does not have it yet), set on the Sprite
+service env `NEXT_PUBLIC_CONVEX_URL=https://mellow-cat-630.convex.cloud`
+(plus `FIRECRAWL_API_KEY`, `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` when
+available), pull + restart the service. Local `.env.local` already
+points at the dev deployment via `npx convex dev` setup.

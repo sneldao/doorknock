@@ -31,12 +31,31 @@ The Scribe is *allowed* to hallucinate; the auditor won't let it ship.
    cites only sources older than 45 days is flagged `stale_source`.
 5. **Grounding score** = traced developments ÷ total developments,
    threshold 0.8.
-6. Fail → REJECT with a machine-readable report naming the offending claims →
+6. **Evidence-quote lock** (Terkini pattern): a development may carry an
+   `evidenceQuote` — one sentence that must appear *word-for-word* in the
+   excerpt of a source it cites (case/whitespace/curly-punctuation
+   insensitive, wording exact). A paraphrase, or a quote from a source the
+   development does not cite, is `unsupported_quote` — blocking, same
+   repair path. The field is optional so older artifacts keep parsing;
+   the crew prompts require it.
+7. Fail → REJECT with a machine-readable report naming the offending claims →
    the Scribe redrafts once → still failing, the repair pass strips
    untraceable, name-unsupported, figure-unsupported or stale developments
    into the *uncertain — treat with caution* section and cuts offending
    sentences from the prose. The user always sees what was kept, what was
    flagged, and why. Untraceable material is never deleted silently.
+
+**Freshness + receipt (display, deterministic).** Every finished run also
+carries, per development, a freshness band (`fresh` ≤7d / `aging` ≤30d /
+`stale` / `undated`) computed in code from the newest *cited* source's
+published date, plus a **recheck-by** date (newest cited source + 30 days,
+one sweep window — LumaSuri's best-before pattern): after that date the
+brief should be re-run, not trusted from memory. And a **run receipt**:
+SHA-256 over the canonical {brief, uncertain, verdict line, sealed
+sources + metadata, date} (Airlock/RelayProof pattern), shown on the
+brief and recorded by the morning-briefing script next to its artifact
+hashes. Neither affects the gate verdict — `stale_source` above remains
+the only date-based rejection.
 
 The gate's tests (`tests/gate.test.ts`, driven by the shared fixture
 `tests/gate-cases.json` — shared verbatim with the Anna app) run with no

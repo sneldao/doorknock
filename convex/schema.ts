@@ -1,0 +1,26 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+// One finished briefing run — mirrors StoredRun in src/lib/runs.ts.
+// Nested shapes (briefing, gate, rounds…) are stored as validated blobs:
+// they are produced by the app's zod schemas server-side, and Convex
+// validators guard the table shape + indexes, which is what reads use.
+export default defineSchema({
+  briefs: defineTable({
+    runId: v.string(),
+    request: v.any(),
+    briefing: v.any(),
+    uncertain: v.any(),
+    gate: v.any(),
+    sources: v.array(v.string()),
+    sourceMeta: v.any(),
+    freshness: v.optional(v.any()),
+    receipt: v.optional(v.string()),
+    rounds: v.any(),
+    context: v.string(),
+    today: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_runId", ["runId"])
+    .index("by_createdAt", ["createdAt"]),
+});

@@ -309,3 +309,10 @@ and self-removes). After that date the Sprite is the only serving deployment. Ve
 connector, 25 sources, CLERK synthesis. Abuse note from the original plan
 still stands: `/api/brief` is unauthenticated, so the public URL lets anyone
 spend connector usage — same exposure the Render demo already had.
+
+## Outcome (2026-12-15)
+
+Did not place (300+ submissions). Winners announced 2 Dec: 🥇 Airlock
+(Filippo Galli), 🥈 Commander Commander Commander (Elise Worthy),
+🧔 ONE, 1.0 FM (Tarik Moody). Winning repos and inherited patterns
+(run receipt, unattended-wake pattern): [`../postmortems.md`](../postmortems.md).

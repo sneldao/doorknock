@@ -63,3 +63,11 @@ runs locally — the deploy has no kane-cli/Chrome; recorded evidence is the fal
 5. FIXER rewrites → AUDITOR PASS 3/3 → Kane PASS on repaired `/?run=`
 6. Print the brief — Kane stamp + watch-the-run link travels with it
 7. Repo flash: `tests/kane/`, `kane/policy.yaml`, `kane.yml` required check
+
+## Outcome (2026-12-15)
+
+Closed 26 Nov; as of 15 Dec the site still says "Winners will be
+announced soon" — no result yet for the November edition. (The TestMu
+winners blog — demo.studio / GuardianKane / KANE vs. ABLE — is the
+earlier August edition.) Pattern notes in
+[`../postmortems.md`](../postmortems.md).

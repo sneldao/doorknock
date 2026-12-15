@@ -2,6 +2,9 @@ import { askObject } from "@/lib/llm";
 import { llmEnabled } from "@/lib/llm";
 import { auditBriefing, repairBriefing } from "@/lib/gate";
 import { briefVerificationObjective, kaneAvailable, kaneEnabled, kaneVerify } from "@/lib/kane";
+import { freshnessForBriefing } from "@/lib/freshness";
+import { runReceipt } from "@/lib/receipt";
+import { captureServerError } from "@/lib/sentry-capture";
 import { getRun, newRunId, saveRun, type StoredRun } from "@/lib/runs";
 import { transcriptUrls } from "@/lib/tavily";
 import {
@@ -91,7 +94,7 @@ export async function POST(req: Request): Promise<Response> {
   } catch {
     return Response.json({ error: "invalid JSON body" }, { status: 400 });
   }
-  const run = body.runId ? getRun(body.runId) : null;
+  const run = body.runId ? await getRun(body.runId) : null;
   if (!run) {
     return Response.json({ error: "run not found or expired" }, { status: 404 });
   }
@@ -144,7 +147,26 @@ export async function POST(req: Request): Promise<Response> {
           emit({ type: "gate", attempt: repairs, verdict: gate });
 
           const repairedRunId = newRunId();
-          saveRun({
+          // Freshness + receipt are recomputed for the repaired artifact —
+          // copying the originals would fingerprint a brief that no longer
+          // exists.
+          const publishedByUrl = new Map(
+            (run.sourceMeta ?? []).map((m) => [m.url.trim().toLowerCase(), m.published]),
+          );
+          const freshness = freshnessForBriefing(
+            [...fixed.briefing.keyDevelopments, ...fixed.uncertain],
+            publishedByUrl,
+            run.today,
+          );
+          const receipt = runReceipt({
+            briefing: fixed.briefing,
+            uncertain: fixed.uncertain,
+            gate: gate.verdictLine,
+            sources: run.sources,
+            sourceMeta: run.sourceMeta ?? [],
+            today: run.today,
+          });
+          await saveRun({
             id: repairedRunId,
             request: run.request,
             briefing: fixed.briefing,
@@ -152,6 +174,8 @@ export async function POST(req: Request): Promise<Response> {
             gate,
             sources: run.sources,
             sourceMeta: run.sourceMeta ?? [],
+            freshness,
+            receipt,
             rounds: run.rounds,
             context: run.context,
             today: run.today,
@@ -170,6 +194,7 @@ export async function POST(req: Request): Promise<Response> {
           repairs,
         });
       } catch (err) {
+        await captureServerError(err, { route: "api/verify", runId: run.id });
         send("error", {
           type: "error",
           message:

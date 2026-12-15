@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Briefing, Development, GateVerdict, KaneVerdict, RunEvent, SourceMeta } from "@/lib/types";
+import type { Briefing, Development, DevelopmentFreshness, GateVerdict, KaneVerdict, RunEvent, SourceMeta } from "@/lib/types";
 import type { RunSummary } from "@/lib/runs";
 
 type Phase = "form" | "running" | "brief";
@@ -26,6 +26,8 @@ export default function Page() {
   const [gate, setGate] = useState<GateVerdict | null>(null);
   const [sources, setSources] = useState<string[]>([]);
   const [sourceMeta, setSourceMeta] = useState<SourceMeta[]>([]);
+  const [freshness, setFreshness] = useState<DevelopmentFreshness[]>([]);
+  const [receipt, setReceipt] = useState<string | null>(null);
   const [library, setLibrary] = useState<RunSummary[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
   const [verifyEvents, setVerifyEvents] = useState<RunEvent[]>([]);
@@ -47,6 +49,9 @@ export default function Page() {
           setUncertain(j.uncertain ?? []);
           setGate(j.gate);
           setSources(j.sources ?? []);
+          setSourceMeta(j.sourceMeta ?? []);
+          setFreshness(j.freshness ?? []);
+          setReceipt(j.receipt ?? null);
           setRunId(j.id);
           setPhase("brief");
         } else {
@@ -89,6 +94,8 @@ export default function Page() {
     setGate(j.gate);
     setSources(j.sources ?? []);
     setSourceMeta(j.sourceMeta ?? []);
+    setFreshness(j.freshness ?? []);
+    setReceipt(j.receipt ?? null);
     setRunId(j.id);
     setKaneVerdict(null);
     setKaneTestUrl(null);
@@ -126,6 +133,8 @@ export default function Page() {
     setUncertain([]);
     setGate(null);
     setSources([]);
+    setFreshness([]);
+    setReceipt(null);
 
     try {
       const res = await fetch("/api/brief", {
@@ -152,6 +161,8 @@ export default function Page() {
           setUncertain(ev.uncertain ?? []);
           setGate(ev.gate);
           setSourceMeta(ev.sourceMeta ?? []);
+          setFreshness(ev.freshness ?? []);
+          setReceipt(ev.receipt ?? null);
           setRunId(ev.runId ?? null);
           setKaneVerdict(null);
           setKaneTestUrl(null);
@@ -444,6 +455,8 @@ export default function Page() {
             uncertain={uncertain}
             sources={sources}
             sourceMeta={sourceMeta}
+            freshness={freshness}
+            receipt={receipt}
             kane={kaneVerdict}
             kaneTestUrl={kaneTestUrl}
           />
@@ -576,6 +589,8 @@ function BriefDoc({
   uncertain,
   sources,
   sourceMeta,
+  freshness,
+  receipt,
   kane,
   kaneTestUrl,
 }: {
@@ -583,6 +598,8 @@ function BriefDoc({
   uncertain: Development[];
   sources: string[];
   sourceMeta: SourceMeta[];
+  freshness: DevelopmentFreshness[];
+  receipt: string | null;
   kane: KaneVerdict | null;
   kaneTestUrl: string | null;
 }) {
@@ -602,6 +619,11 @@ function BriefDoc({
       if (r) return r;
     }
     return null;
+  };
+  const freshnessByHeadline = new Map(freshness.map((f) => [f.headline, f]));
+  const devFreshnessLabel = (d: Development): string | null => {
+    const f = freshnessByHeadline.get(d.headline);
+    return f ? f.label : devRecency(d);
   };
   const tldr = briefing.tldr ?? `${briefing.headline} ${briefing.discussionPoints[0] ?? ""}`.trim();
   const talkTrack = briefing.talkTrack ?? briefing.discussionPoints.slice(0, 3);
@@ -630,7 +652,7 @@ function BriefDoc({
       <span id="developments" className="mono-label scroll-mt-24">Key developments — last 30 days</span>
       <div className="mt-3 grid gap-3">
         {briefing.keyDevelopments.map((d, i) => {
-          const recency = devRecency(d);
+          const recency = devFreshnessLabel(d);
           return (
             <div key={i} className="dev-card">
               <p className="!text-[14.5px] font-semibold">
@@ -732,6 +754,11 @@ function BriefDoc({
           </li>
         ))}
       </ol>
+      {receipt && (
+        <p className="mono-label mt-4 break-all">
+          run receipt sha256:{receipt.slice(0, 16)}… — tamper-evident hash of brief + sealed sources
+        </p>
+      )}
     </article>
   );
 }

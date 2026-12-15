@@ -5,5 +5,5 @@ import { listRuns } from "@/lib/runs";
 export const runtime = "nodejs";
 
 export async function GET(): Promise<Response> {
-  return Response.json({ runs: listRuns() });
+  return Response.json({ runs: await listRuns() });
 }
