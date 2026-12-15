@@ -105,7 +105,10 @@ web tests 85 pass, typecheck + lint clean (warnings only in generated
 files), production build succeeds, Convex functions deploy clean to
 cloud dev + prod deployments (below), and the Convex read path was
 smoke-tested live (`/api/runs` answered from Convex; missing run →
-404; save/get round-trip on dev).
+404; save/get round-trip on dev). **Firecrawl key deployed
+2026-12-15** (dedicated `doorknock-buildbreak` key on the Sprite
+service env): live smoke brief shows the Firecrawl round contributing
+10 hits, gate PASS 4/4 (grounding 100%).
 
 - **Convex** — `convex/schema.ts` (`briefs` + `by_runId`/`by_createdAt`
   indexes), `convex/runs.ts` (object-form `saveRun` upsert by runId,
@@ -137,6 +140,6 @@ recreated with `NEXT_PUBLIC_CONVEX_URL=https://mellow-cat-630.convex.cloud`
 public URL (Anthropic, partnership): gate REPAIRED 6/6, receipt +
 freshness present, and the run verified in Convex prod
 (`runs:listRuns` contains it; public `GET /api/runs/<id>` serves it).
-Still operator-optional: `FIRECRAWL_API_KEY` and Sentry DSNs on the
-Sprite (both no-op until set). Local `.env.local` points at the dev
+Still operator-optional: Sentry DSNs on the Sprite (no-op until set).
+Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
