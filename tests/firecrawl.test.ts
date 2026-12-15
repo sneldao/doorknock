@@ -51,6 +51,14 @@ describe("mapFirecrawlResults", () => {
     expect(hits[0].published).toBe("2026-12-01T00:00:00Z");
   });
 
+  test("falls back to the news snippet field when no description/markdown", () => {
+    const hits = mapFirecrawlResults(
+      { data: { news: [{ title: "N", url: "https://x.example/n", snippet: "news snippet text" }] } },
+      30,
+    );
+    expect(hits[0].snippet).toBe("news snippet text");
+  });
+
   test("drops items without title or url; empty buckets are fine", () => {
     expect(mapFirecrawlResults({ data: { web: [{ url: "https://x.example/a" }, { title: "T" }] } }, 30)).toEqual([]);
     expect(mapFirecrawlResults({}, 30)).toEqual([]);

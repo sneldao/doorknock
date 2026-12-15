@@ -16,6 +16,7 @@ interface FirecrawlItem {
   title?: string;
   url?: string;
   description?: string;
+  snippet?: string;
   markdown?: string;
   date?: string;
   publishedDate?: string;
@@ -38,7 +39,7 @@ export function mapFirecrawlResults(json: FirecrawlResponse, days: number | null
     hits.push({
       title: item.title,
       url: item.url,
-      snippet: (item.markdown ?? item.description ?? "").slice(0, 500),
+      snippet: (item.markdown ?? item.description ?? item.snippet ?? "").slice(0, 500),
       published: item.date ?? item.publishedDate ?? item.metadata?.publishedTime ?? item.metadata?.publishedDate,
       days,
     });
