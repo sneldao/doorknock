@@ -130,9 +130,13 @@ both (`npx convex dev --once`, `npx convex deploy --yes`) and verified
 over the client API: `listRuns` empty on both, save/get round-trip on
 dev. Dashboard: <https://dashboard.convex.dev/t/papa-jams-17d93/doorknock>
 
-**Remaining to go live (operator):** commit/push this code (the Sprite
-runs a GitHub checkout and does not have it yet), set on the Sprite
-service env `NEXT_PUBLIC_CONVEX_URL=https://mellow-cat-630.convex.cloud`
-(plus `FIRECRAWL_API_KEY`, `SENTRY_DSN`/`NEXT_PUBLIC_SENTRY_DSN` when
-available), pull + restart the service. Local `.env.local` already
-points at the dev deployment via `npx convex dev` setup.
+**Deployed (2026-12-15):** code committed/pushed (`6a6fb3b`), pushed
+to the Sprite, reinstalled + rebuilt there, and the `web` service
+recreated with `NEXT_PUBLIC_CONVEX_URL=https://mellow-cat-630.convex.cloud`
+(all pre-existing connector env preserved). Smoke brief through the
+public URL (Anthropic, partnership): gate REPAIRED 6/6, receipt +
+freshness present, and the run verified in Convex prod
+(`runs:listRuns` contains it; public `GET /api/runs/<id>` serves it).
+Still operator-optional: `FIRECRAWL_API_KEY` and Sentry DSNs on the
+Sprite (both no-op until set). Local `.env.local` points at the dev
+deployment via `npx convex dev` setup.
