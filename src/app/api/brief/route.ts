@@ -1,3 +1,4 @@
+import { withAuth } from "@workos-inc/authkit-nextjs";
 import { runBriefing, type RunResult } from "@/lib/crew";
 import { kaneAvailable, kaneEnabled } from "@/lib/kane";
 import { llmEnabled } from "@/lib/llm";
@@ -98,7 +99,18 @@ export async function POST(req: Request): Promise<Response> {
             for (const d of result.briefing.keyDevelopments) d.sourceUrls = [];
           }
           const runId = newRunId();
-          await saveRun({ id: runId, ...result, createdAt: Date.now() });
+          // Optional auth: signed-in runs carry the WorkOS user id;
+          // anonymous runs are unchanged (no userId field stored).
+          let userId: string | undefined;
+          if (process.env.WORKOS_CLIENT_ID) {
+            try {
+              const { user } = await withAuth();
+              userId = user?.id;
+            } catch {
+              userId = undefined;
+            }
+          }
+          await saveRun({ id: runId, ...result, userId, createdAt: Date.now() });
           send("done", { ...donePayload, runId, autoVerify });
         }
       } catch (err) {

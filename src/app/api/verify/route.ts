@@ -176,6 +176,7 @@ export async function POST(req: Request): Promise<Response> {
             sourceMeta: run.sourceMeta ?? [],
             freshness,
             receipt,
+            userId: run.userId,
             rounds: run.rounds,
             context: run.context,
             today: run.today,

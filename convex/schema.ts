@@ -16,6 +16,7 @@ export default defineSchema({
     sourceMeta: v.any(),
     freshness: v.optional(v.any()),
     receipt: v.optional(v.string()),
+    userId: v.optional(v.string()),
     rounds: v.any(),
     context: v.string(),
     today: v.string(),

@@ -20,6 +20,8 @@ export interface StoredRun {
   sourceMeta: SourceMeta[];
   freshness?: DevelopmentFreshness[];
   receipt?: string;
+  /** WorkOS user id when signed in at creation; absent for anonymous runs. */
+  userId?: string;
   rounds: SearchRound[];
   context: string;
   today: string;
@@ -37,6 +39,7 @@ export interface RunSummary {
   createdAt: number;
   /** Earliest development recheck-by date (YYYY-MM-DD), when dated. */
   recheckBy?: string;
+  userId?: string;
 }
 
 export function newRunId(): string {
@@ -90,6 +93,10 @@ function convexClient(): ConvexHttpClient | null {
 
 function toConvexDoc(run: StoredRun): ConvexDoc {
   const { id, ...rest } = run;
+  // Convex rejects undefined values — drop absent optionals.
+  for (const k of Object.keys(rest) as (keyof typeof rest)[]) {
+    if (rest[k] === undefined) delete rest[k];
+  }
   return { ...rest, runId: id };
 }
 
@@ -136,6 +143,7 @@ function summarize(runs: StoredRun[]): RunSummary[] {
         ?.map((f) => f.recheckBy)
         .filter((d): d is string => !!d)
         .sort()[0],
+      userId: r.userId,
     }))
     .sort((a, b) => meetingTime(a) - meetingTime(b) || b.createdAt - a.createdAt);
 }

@@ -38,7 +38,16 @@ export default function Page() {
   const [kaneVerdict, setKaneVerdict] = useState<KaneVerdict | null>(null);
   const [kaneTestUrl, setKaneTestUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<{ id: string; email: string } | null>(null);
   const runIdRef = useRef(0);
+
+  // Optional WorkOS session (masthead link + library filtering).
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => setAuthUser(j?.user ?? null))
+      .catch(() => {});
+  }, []);
 
   // Re-open a stored brief at /?run=<id> — the stable URL Kane audits.
   useEffect(() => {
@@ -257,6 +266,20 @@ export default function Page() {
           brief in a real browser; if it fails, the failure goes back to the crew
           and the brief is repaired and re-verified.
         </p>
+        <p className="mt-4 font-mono text-xs text-[var(--color-ink-soft)]">
+          {authUser ? (
+            <>
+              Signed in as {authUser.email} ·{" "}
+              <a className="underline decoration-dotted" href="/sign-out">
+                Sign out
+              </a>
+            </>
+          ) : (
+            <a className="underline decoration-dotted" href="/sign-in">
+              Sign in to file briefs under your name
+            </a>
+          )}
+        </p>
       </header>
 
       <hr className="doc-rule-double no-print" />
@@ -325,7 +348,7 @@ export default function Page() {
 
       {/* desk library — realtime over Convex when configured */}
       {phase === "form" && (
-        <DeskLibrary onSelect={(id) => void loadRun(id)} />
+        <DeskLibrary userId={authUser?.id ?? null} onSelect={(id) => void loadRun(id)} />
       )}
 
       {/* live run */}
@@ -603,6 +626,7 @@ function summarizeConvexDocs(
     briefing: { headline: string };
     gate: { score: number; pass: boolean };
     freshness?: { recheckBy?: string }[] | null;
+    userId?: string;
     createdAt: number;
   }[],
 ): RunSummary[] {
@@ -620,6 +644,7 @@ function summarizeConvexDocs(
         .map((f) => f.recheckBy)
         .filter((x): x is string => !!x)
         .sort()[0],
+      userId: d.userId,
     }))
     .sort((a, b) => {
       const ta = new Date(a.meetingAt).getTime();
@@ -630,28 +655,49 @@ function summarizeConvexDocs(
     });
 }
 
-function DeskLibraryLive({ onSelect }: { onSelect: (id: string) => void }) {
+/** Signed-in users see their own briefs plus anonymous/legacy runs;
+ *  signed-out visitors see the full desk library (unchanged demo flow). */
+function filterForUser(runs: RunSummary[], userId: string | null): RunSummary[] {
+  if (!userId) return runs;
+  return runs.filter((r) => !r.userId || r.userId === userId);
+}
+
+function DeskLibraryLive({
+  userId,
+  onSelect,
+}: {
+  userId: string | null;
+  onSelect: (id: string) => void;
+}) {
   const docs = useQuery(api.runs.listRuns, {});
   if (!docs) return null;
-  return <DeskLibraryRows runs={summarizeConvexDocs(docs)} onSelect={onSelect} />;
+  return <DeskLibraryRows runs={filterForUser(summarizeConvexDocs(docs), userId)} onSelect={onSelect} />;
 }
 
 function DeskLibraryConvex({
   convexUrl,
+  userId,
   onSelect,
 }: {
   convexUrl: string;
+  userId: string | null;
   onSelect: (id: string) => void;
 }) {
   const client = useMemo(() => new ConvexReactClient(convexUrl), [convexUrl]);
   return (
     <ConvexProvider client={client}>
-      <DeskLibraryLive onSelect={onSelect} />
+      <DeskLibraryLive userId={userId} onSelect={onSelect} />
     </ConvexProvider>
   );
 }
 
-function DeskLibraryFetch({ onSelect }: { onSelect: (id: string) => void }) {
+function DeskLibraryFetch({
+  userId,
+  onSelect,
+}: {
+  userId: string | null;
+  onSelect: (id: string) => void;
+}) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   useEffect(() => {
     fetch("/api/runs")
@@ -661,15 +707,21 @@ function DeskLibraryFetch({ onSelect }: { onSelect: (id: string) => void }) {
       })
       .catch(() => {});
   }, []);
-  return <DeskLibraryRows runs={runs} onSelect={onSelect} />;
+  return <DeskLibraryRows runs={filterForUser(runs, userId)} onSelect={onSelect} />;
 }
 
 /** Realtime over Convex when a deployment URL is configured at build
  *  time; plain /api/runs fetch otherwise (local dev without Convex). */
-function DeskLibrary({ onSelect }: { onSelect: (id: string) => void }) {
+function DeskLibrary({
+  userId,
+  onSelect,
+}: {
+  userId: string | null;
+  onSelect: (id: string) => void;
+}) {
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
-  if (convexUrl) return <DeskLibraryConvex convexUrl={convexUrl} onSelect={onSelect} />;
-  return <DeskLibraryFetch onSelect={onSelect} />;
+  if (convexUrl) return <DeskLibraryConvex convexUrl={convexUrl} userId={userId} onSelect={onSelect} />;
+  return <DeskLibraryFetch userId={userId} onSelect={onSelect} />;
 }
 
 function BriefDoc({
