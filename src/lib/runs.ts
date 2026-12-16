@@ -140,6 +140,25 @@ function summarize(runs: StoredRun[]): RunSummary[] {
     .sort((a, b) => meetingTime(a) - meetingTime(b) || b.createdAt - a.createdAt);
 }
 
+/**
+ * Reserve one brief-creation slot against the Convex rate limiter
+ * (per-IP fixed window). Returns null when Convex is not configured or
+ * unreachable (local dev behaves as before); the brief route treats
+ * null as allow and { ok: false } as 429.
+ */
+export async function reserveBriefSlot(
+  key: string,
+): Promise<{ ok: boolean; retryAfter?: number } | null> {
+  const client = convexClient();
+  if (!client) return null;
+  try {
+    return await client.mutation(api.briefGuard.reserveBrief, { key });
+  } catch (err) {
+    console.warn("rate limiter unreachable, allowing brief:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 /** Finished runs, upcoming meetings first — the desk library. */
 export async function listRuns(): Promise<RunSummary[]> {
   const client = convexClient();

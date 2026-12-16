@@ -23,4 +23,13 @@ export default defineSchema({
   })
     .index("by_runId", ["runId"])
     .index("by_createdAt", ["createdAt"]),
+
+  watchlist: defineTable({
+    subject: v.string(),
+    kind: v.string(),
+    notes: v.optional(v.string()),
+    enabled: v.boolean(),
+    lastRunAt: v.optional(v.number()),
+    createdAt: v.number(),
+  }).index("by_enabled", ["enabled"]),
 });

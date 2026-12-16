@@ -115,15 +115,47 @@ async function runOne(meeting, index) {
   return { dir, runId: done.runId, gate: done.gate.verdictLine };
 }
 
+/** Convex watchlist source (preferred when configured): enabled entries
+ *  from the watchlist table. Returns null to fall back to agenda.json. */
+async function convexWatchlist() {
+  const url = (process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL || "").trim();
+  if (!url) return null;
+  try {
+    const { ConvexHttpClient } = await import("convex/browser");
+    const { api } = await import("../convex/_generated/api.js");
+    const client = new ConvexHttpClient(url);
+    const docs = await client.query(api.watchlist.listEnabled, {});
+    if (!docs?.length) return null;
+    return docs.map((d) => ({ subject: d.subject, kind: d.kind || "general", notes: d.notes || "", watchId: d._id }));
+  } catch (err) {
+    console.warn(`watchlist query failed (${err.message}); falling back to ${agendaPath}`);
+    return null;
+  }
+}
+
+async function markWatchRun(meeting) {
+  if (!meeting.watchId) return;
+  try {
+    const url = (process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL || "").trim();
+    const { ConvexHttpClient } = await import("convex/browser");
+    const { api } = await import("../convex/_generated/api.js");
+    await new ConvexHttpClient(url).mutation(api.watchlist.markRun, { id: meeting.watchId });
+  } catch {
+    // Stamping is best-effort; the brief artifacts are already written.
+  }
+}
+
 async function main() {
-  const parsed = JSON.parse(await readFile(agendaPath, "utf8"));
-  const meetings = (Array.isArray(parsed) ? parsed : parsed.meetings || []).slice(0, maxMeetings);
+  const fromConvex = await convexWatchlist();
+  const parsed = fromConvex ? null : JSON.parse(await readFile(agendaPath, "utf8"));
+  const meetings = (fromConvex || (Array.isArray(parsed) ? parsed : parsed.meetings || [])).slice(0, maxMeetings);
   if (!meetings.length) throw new Error(`${agendaPath} contains no meetings`);
   const results = [];
   for (const [index, meeting] of meetings.entries()) {
     if (!meeting.subject || !meeting.meetingAt) throw new Error(`meeting ${index + 1} needs subject and meetingAt`);
     console.log(`briefing ${meeting.subject}…`);
     results.push(await runOne(meeting, index));
+    await markWatchRun(meeting);
     console.log(`wrote ${results.at(-1).dir}`);
   }
   console.log(JSON.stringify({ ok: true, results }, null, 2));

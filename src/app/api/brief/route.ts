@@ -2,7 +2,7 @@ import { runBriefing, type RunResult } from "@/lib/crew";
 import { kaneAvailable, kaneEnabled } from "@/lib/kane";
 import { llmEnabled } from "@/lib/llm";
 import { captureServerError } from "@/lib/sentry-capture";
-import { newRunId, saveRun } from "@/lib/runs";
+import { newRunId, reserveBriefSlot, saveRun } from "@/lib/runs";
 import { tavilyEnabled } from "@/lib/tavily";
 
 // POST /api/brief — start a briefing run, stream the crew's events as SSE,
@@ -33,6 +33,20 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (inFlight >= MAX_CONCURRENT) {
     return Response.json({ error: "Too many runs in flight — try again in a moment." }, { status: 429 });
+  }
+
+  // Per-IP budget via the Convex rate limiter (10 briefs/hour/IP) when
+  // Convex is configured; fail-open when it is not (local dev).
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const reservation = await reserveBriefSlot(ip);
+  if (reservation && !reservation.ok) {
+    return Response.json(
+      {
+        error: "Brief budget for this network is exhausted — try again later.",
+        ...(reservation.retryAfter ? { retryAfter: reservation.retryAfter } : {}),
+      },
+      { status: 429 },
+    );
   }
 
   const encoder = new TextEncoder();

@@ -8,8 +8,10 @@
  * @module
  */
 
+import type * as briefGuard from "../briefGuard.js";
 import type * as crons from "../crons.js";
 import type * as runs from "../runs.js";
+import type * as watchlist from "../watchlist.js";
 
 import type {
   ApiFromModules,
@@ -18,8 +20,10 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  briefGuard: typeof briefGuard;
   crons: typeof crons;
   runs: typeof runs;
+  watchlist: typeof watchlist;
 }>;
 
 /**
@@ -48,4 +52,6 @@ export declare const internal: FilterApi<
   FunctionReference<any, "internal">
 >;
 
-export declare const components: {};
+export declare const components: {
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
+};
