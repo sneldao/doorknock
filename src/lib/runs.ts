@@ -35,6 +35,8 @@ export interface RunSummary {
   score: number;
   pass: boolean;
   createdAt: number;
+  /** Earliest development recheck-by date (YYYY-MM-DD), when dated. */
+  recheckBy?: string;
 }
 
 export function newRunId(): string {
@@ -130,6 +132,10 @@ function summarize(runs: StoredRun[]): RunSummary[] {
       score: r.gate.score,
       pass: r.gate.pass,
       createdAt: r.createdAt,
+      recheckBy: r.freshness
+        ?.map((f) => f.recheckBy)
+        .filter((d): d is string => !!d)
+        .sort()[0],
     }))
     .sort((a, b) => meetingTime(a) - meetingTime(b) || b.createdAt - a.createdAt);
 }

@@ -47,6 +47,24 @@ export function mapFirecrawlResults(json: FirecrawlResponse, days: number | null
   return hits;
 }
 
+/** Request body for one sweep round (pure, tested). Scraping brings
+ *  full-page markdown back in the same call — the mapper prefers it over
+ *  the search snippet, so evidence quotes audit against page text. */
+export function buildFirecrawlBody(
+  query: string,
+  opts: { limit: number; days: number | null },
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    query,
+    limit: opts.limit,
+    sources: [{ type: "news" }, { type: "web" }],
+    scrapeOptions: { formats: [{ type: "markdown" }], onlyMainContent: true },
+  };
+  // qdr:m ≈ last month — mirrors the Tavily 30-day news window.
+  if (opts.days) body.tbs = "qdr:m";
+  return body;
+}
+
 export async function firecrawlSearch(
   query: string,
   opts: { limit: number; days: number | null },
@@ -54,13 +72,7 @@ export async function firecrawlSearch(
   const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
   if (!apiKey) throw new Error("Firecrawl is not configured — set FIRECRAWL_API_KEY");
 
-  const body: Record<string, unknown> = {
-    query,
-    limit: opts.limit,
-    sources: [{ type: "news" }, { type: "web" }],
-  };
-  // qdr:m ≈ last month — mirrors the Tavily 30-day news window.
-  if (opts.days) body.tbs = "qdr:m";
+  const body = buildFirecrawlBody(query, opts);
 
   const res = await fetch(FIRECRAWL_ENDPOINT, {
     method: "POST",

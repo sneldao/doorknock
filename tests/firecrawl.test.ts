@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { firecrawlEnabled, mapFirecrawlResults } from "@/lib/firecrawl";
+import { buildFirecrawlBody, firecrawlEnabled, mapFirecrawlResults } from "@/lib/firecrawl";
 
 describe("mapFirecrawlResults", () => {
   test("maps web+news buckets to WebHits, news first, deduped by URL", () => {
@@ -62,6 +62,18 @@ describe("mapFirecrawlResults", () => {
   test("drops items without title or url; empty buckets are fine", () => {
     expect(mapFirecrawlResults({ data: { web: [{ url: "https://x.example/a" }, { title: "T" }] } }, 30)).toEqual([]);
     expect(mapFirecrawlResults({}, 30)).toEqual([]);
+  });
+});
+
+describe("buildFirecrawlBody", () => {
+  test("requests scraped markdown and the 30-day window", () => {
+    const body = buildFirecrawlBody("Acme news", { limit: 5, days: 30 });
+    expect(body.tbs).toBe("qdr:m");
+    expect(body.sources).toEqual([{ type: "news" }, { type: "web" }]);
+    expect(body.scrapeOptions).toEqual({
+      formats: [{ type: "markdown" }],
+      onlyMainContent: true,
+    });
   });
 });
 

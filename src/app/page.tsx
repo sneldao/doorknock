@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import type { Briefing, Development, DevelopmentFreshness, GateVerdict, KaneVerdict, RunEvent, SourceMeta } from "@/lib/types";
 import type { RunSummary } from "@/lib/runs";
 
@@ -28,7 +30,8 @@ export default function Page() {
   const [sourceMeta, setSourceMeta] = useState<SourceMeta[]>([]);
   const [freshness, setFreshness] = useState<DevelopmentFreshness[]>([]);
   const [receipt, setReceipt] = useState<string | null>(null);
-  const [library, setLibrary] = useState<RunSummary[]>([]);
+  // Desk library data now comes from <DeskLibrary> (Convex realtime
+  // subscription when configured, /api/runs fetch otherwise).
   const [runId, setRunId] = useState<string | null>(null);
   const [verifyEvents, setVerifyEvents] = useState<RunEvent[]>([]);
   const [verifying, setVerifying] = useState(false);
@@ -101,17 +104,6 @@ export default function Page() {
     setKaneTestUrl(null);
     setVerifyEvents([]);
   }
-
-  // Desk library: finished runs, upcoming meetings first.
-  useEffect(() => {
-    if (phase !== "form") return;
-    fetch("/api/runs")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (j?.runs) setLibrary(j.runs);
-      })
-      .catch(() => {});
-  }, [phase]);
 
   // Deep links (?run=<id>#talk): the brief loads async, so scroll after render.
   useEffect(() => {
@@ -331,30 +323,9 @@ export default function Page() {
         </form>
       )}
 
-      {/* desk library */}
-      {phase === "form" && library.length > 0 && (
-        <section className="no-print pb-16">
-          <hr className="doc-rule-double" />
-          <span className="mono-label">Desk library — upcoming meetings first</span>
-          <div className="mt-3 grid gap-3">
-            {library.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => void loadRun(r.id)}
-                className="dev-card text-left"
-              >
-                <p className="!text-[14.5px] font-semibold">
-                  {r.subject}
-                  <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-ink-soft)]">
-                    {formatMeetingAtLocal(r.meetingAt)} · {r.kind} · grounding {(r.score * 100).toFixed(0)}%
-                  </span>
-                </p>
-                <p className="!text-[13px] mt-1 text-[var(--color-ink-soft)]">{r.headline}</p>
-              </button>
-            ))}
-          </div>
-        </section>
+      {/* desk library — realtime over Convex when configured */}
+      {phase === "form" && (
+        <DeskLibrary onSelect={(id) => void loadRun(id)} />
       )}
 
       {/* live run */}
@@ -582,6 +553,123 @@ function FeedRow({ ev }: { ev: RunEvent }) {
     );
   }
   return null;
+}
+
+/** Desk library rows — shared by the Convex-realtime and fetch paths. */
+function DeskLibraryRows({
+  runs,
+  onSelect,
+}: {
+  runs: RunSummary[];
+  onSelect: (id: string) => void;
+}) {
+  if (runs.length === 0) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <section className="no-print pb-16">
+      <hr className="doc-rule-double" />
+      <span className="mono-label">Desk library — upcoming meetings first</span>
+      <div className="mt-3 grid gap-3">
+        {runs.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => onSelect(r.id)}
+            className="dev-card text-left"
+          >
+            <p className="!text-[14.5px] font-semibold">
+              {r.subject}
+              <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-ink-soft)]">
+                {formatMeetingAtLocal(r.meetingAt)} · {r.kind} · grounding {(r.score * 100).toFixed(0)}%
+              </span>
+              {r.recheckBy && r.recheckBy < today && (
+                <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-stamp)]">
+                  recheck due · was {r.recheckBy}
+                </span>
+              )}
+            </p>
+            <p className="!text-[13px] mt-1 text-[var(--color-ink-soft)]">{r.headline}</p>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function summarizeConvexDocs(
+  docs: {
+    runId: string;
+    request: { subject: string; meetingAt: string; kind: string };
+    briefing: { headline: string };
+    gate: { score: number; pass: boolean };
+    freshness?: { recheckBy?: string }[] | null;
+    createdAt: number;
+  }[],
+): RunSummary[] {
+  return docs
+    .map((d) => ({
+      id: d.runId,
+      subject: d.request.subject,
+      meetingAt: d.request.meetingAt,
+      kind: d.request.kind,
+      headline: d.briefing.headline,
+      score: d.gate.score,
+      pass: d.gate.pass,
+      createdAt: d.createdAt,
+      recheckBy: (d.freshness ?? [])
+        .map((f) => f.recheckBy)
+        .filter((x): x is string => !!x)
+        .sort()[0],
+    }))
+    .sort((a, b) => {
+      const ta = new Date(a.meetingAt).getTime();
+      const tb = new Date(b.meetingAt).getTime();
+      const na = Number.isNaN(ta) ? Number.POSITIVE_INFINITY : ta;
+      const nb = Number.isNaN(tb) ? Number.POSITIVE_INFINITY : tb;
+      return na - nb || b.createdAt - a.createdAt;
+    });
+}
+
+function DeskLibraryLive({ onSelect }: { onSelect: (id: string) => void }) {
+  const docs = useQuery(api.runs.listRuns, {});
+  if (!docs) return null;
+  return <DeskLibraryRows runs={summarizeConvexDocs(docs)} onSelect={onSelect} />;
+}
+
+function DeskLibraryConvex({
+  convexUrl,
+  onSelect,
+}: {
+  convexUrl: string;
+  onSelect: (id: string) => void;
+}) {
+  const client = useMemo(() => new ConvexReactClient(convexUrl), [convexUrl]);
+  return (
+    <ConvexProvider client={client}>
+      <DeskLibraryLive onSelect={onSelect} />
+    </ConvexProvider>
+  );
+}
+
+function DeskLibraryFetch({ onSelect }: { onSelect: (id: string) => void }) {
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  useEffect(() => {
+    fetch("/api/runs")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.runs) setRuns(j.runs);
+      })
+      .catch(() => {});
+  }, []);
+  return <DeskLibraryRows runs={runs} onSelect={onSelect} />;
+}
+
+/** Realtime over Convex when a deployment URL is configured at build
+ *  time; plain /api/runs fetch otherwise (local dev without Convex). */
+function DeskLibrary({ onSelect }: { onSelect: (id: string) => void }) {
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (convexUrl) return <DeskLibraryConvex convexUrl={convexUrl} onSelect={onSelect} />;
+  return <DeskLibraryFetch onSelect={onSelect} />;
 }
 
 function BriefDoc({
