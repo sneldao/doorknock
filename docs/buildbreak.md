@@ -144,7 +144,10 @@ freshness present, and the run verified in Convex prod
 DSN on the Sprite service env (server + `NEXT_PUBLIC_` — client inlined
 via rebuild) and in local `.env.local`. Verified end-to-end: test
 events from local and from inside the Sprite both appear in Sentry
-Issues. Local `.env.local` points at the dev
+Issues. **WorkOS deployed (2026-12-16):** AuthKit optional sign-in
+(app `doorknock`, redirect/sign-out/initiate URIs configured);
+anonymous briefs unchanged, signed-in runs carry the user id and the
+library filters to their briefs. Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
 
 ## Roadmap (weekly re-entries, same app)
