@@ -146,3 +146,15 @@ via rebuild) and in local `.env.local`. Verified end-to-end: test
 events from local and from inside the Sprite both appear in Sentry
 Issues. Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
+
+## Roadmap (weekly re-entries, same app)
+
+- **Week 1:** submit on buildbreak.sh; public demo post + short
+  click-through video of a full brief run.
+- **Week 2:** realtime desk library — the brief library subscribes to
+  Convex directly (`useQuery`), so finished briefs appear live; plus
+  "recheck due" surfacing for briefs past their freshness date.
+- **Weeks 3–5 (as time allows):** per-user libraries (auth), rate
+  limiting on brief creation, Firecrawl full-page scrape evidence, and
+  a scheduled morning digest over a saved watchlist. Each re-entry
+  updates [`hackathon.md`](../hackathon.md) with what shipped.

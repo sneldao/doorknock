@@ -35,6 +35,9 @@ docs/video/kane-terminal/renders/
 docs/video/kane-terminal/.hyperframes/
 docs/video/raw/
 
+# local-only strategy notes — competitor research, never commit
+docs/plan/*.local.md
+
 # video production media — keep local, never commit (scripts/docs stay tracked)
 docs/video/*.mp4
 docs/video/audio/
