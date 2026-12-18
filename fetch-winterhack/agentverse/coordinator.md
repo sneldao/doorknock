@@ -8,7 +8,7 @@ Tell it who you are meeting and when:
 
 - `I have a partnership meeting with Stripe tomorrow at 10am. Prepare me.`
 - `Brief me on OpenAI before an investor call this afternoon.`
-- `I am meeting a public-role operator named Davel Radindra next Friday at 2pm for a sales call.`
+- `I am meeting a public-role operator named Dario Amodei next Friday at 2pm for a sales call.`
 
 ## What it does
 

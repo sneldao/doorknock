@@ -60,7 +60,7 @@ Brief me on OpenAI before an investor call this afternoon.
 ```
 
 ```text
-I am meeting Davel Radindra next Friday at 2pm for a sales call. Prepare me.
+I am meeting Dario Amodei next Friday at 2pm for a sales call. Prepare me.
 ```
 
 Doorknock is intended for companies and public-role people, not private-person lookup.

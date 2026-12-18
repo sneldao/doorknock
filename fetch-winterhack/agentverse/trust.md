@@ -2,7 +2,7 @@
 
 A specialist agent that evaluates the evidence quality of a completed Doorknock briefing result.
 
-Send it a Doorknock result JSON object and it reports:
+Send it a Doorknock run id (for example `run-mxtn7pze-g9dfgx`) or a result JSON object and it reports:
 
 - deterministic audit verdict and score
 - retained development count

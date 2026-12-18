@@ -35,37 +35,39 @@ agent1q0n3lux5p3krfyetevxdd3tlxz3cwqftt7xm5z5f4cxr7sj4g3r2gqr8kp3
 
 ## Three-minute demo script
 
+Important timing: a real research run takes about **2 minutes 15 seconds**. Start the ASI:One request **45–60 seconds before pressing record**. The prompt and progress response will already be visible in the transcript, while the final answer should land around the two-minute mark of the video. Do not restart the run during the recording unless it failed.
+
 ### 0:00–0:20 — problem and hireability
 
 “Doorknock is the agent you hire before walking into a meeting. Sales, partnership, investor-relations, and founder teams already spend real time preparing. Instead of returning generic model memory, Doorknock researches recent public developments and proves which claims trace to sources.”
 
-### 0:20–0:35 — ASI-native discovery
+### 0:20–0:35 — ASI-native workflow already running
 
-Show ASI:One. Mention/select `doorknock-coordinator-winterhack`.
-
-“It is registered on Agentverse, implements the Agent Chat Protocol, and the entire primary workflow happens here inside ASI:One.”
-
-### 0:35–1:00 — start the golden path
-
-Paste:
+Show ASI:One with this prompt visible in the current conversation:
 
 ```text
 I have a partnership meeting with Stripe tomorrow at 10am. Prepare me.
 ```
 
-When the coordinator acknowledges, explain:
+Say:
+
+“I sent this just before recording. It is registered on Agentverse, implements the Agent Chat Protocol, and the entire primary workflow happens here inside ASI:One.”
+
+### 0:35–1:00 — coordinator and intake collaboration
+
+Point to the coordinator acknowledgement and explain:
 
 “The coordinator is not doing everything itself. It delegates structured extraction to the Meeting Intake agent, then invokes the live Doorknock briefing engine.”
 
-### 1:00–2:10 — multi-agent execution and trust story
+### 1:00–2:05 — multi-agent execution and trust story
 
-While the brief runs, say:
+While the brief finishes, say:
 
 “Inside the briefing engine, SCOUT sweeps recent sources, CLERK clusters developments, SCRIBE drafts, and AUDITOR — deterministic code rather than another model — rejects claims that cannot be traced to fetched evidence. The Fetch layer then sends the completed result to a separate Brief Trust Reviewer agent, which summarizes source coverage, freshness, uncertainty, and the SHA-256 receipt.”
 
-If useful, show the three Agentverse profiles in another tab for five seconds.
+If useful, show the three Agentverse profiles in another tab for no more than five seconds, then return to ASI:One.
 
-### 2:10–2:45 — result in ASI:One
+### 2:05–2:45 — result in ASI:One
 
 When the final answer lands, point to:
 

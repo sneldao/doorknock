@@ -45,8 +45,8 @@ class IntakeTests(unittest.TestCase):
         self.assertFalse(parsed["missing"])
 
     def test_direct_person_name(self):
-        parsed = extract_meeting_request("I am meeting Davel Radindra next Friday at 2pm for a sales call")
-        self.assertEqual(parsed["subject"], "Davel Radindra")
+        parsed = extract_meeting_request("I am meeting Dario Amodei next Friday at 2pm for a sales call")
+        self.assertEqual(parsed["subject"], "Dario Amodei")
         self.assertEqual(parsed["meetingAt"], "next friday at 2pm")
         self.assertEqual(parsed["kind"], "sales")
 

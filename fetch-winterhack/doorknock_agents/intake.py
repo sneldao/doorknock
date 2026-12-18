@@ -46,7 +46,7 @@ def extract_meeting_request(text: str) -> dict:
             if subject:
                 break
 
-    # Fallbacks for direct-object phrasing such as "I am meeting Davel Radindra next Friday".
+    # Fallbacks for direct-object phrasing such as "I am meeting Dario Amodei next Friday".
     if not subject:
         match = re.search(
             r"\bmeeting\s+([A-Z][A-Za-z0-9&.'-]*(?:\s+[A-Z][A-Za-z0-9&.'-]*){0,3})(?=\s+(?:next|tomorrow|today|tonight|at|for|on)\b)",
