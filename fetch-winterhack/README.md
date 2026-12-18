@@ -87,7 +87,13 @@ DOORKNOCK_API_URL=https://doorknock-b3xki.sprites.app/api/brief
 
 Never commit `.env`; it contains the agent identity seeds.
 
-Run each agent in a separate terminal:
+Run all three agents:
+
+```bash
+./run_agents.sh
+```
+
+Or run each agent in a separate terminal:
 
 ```bash
 ../.venv-fetch/bin/python coordinator_agent.py
