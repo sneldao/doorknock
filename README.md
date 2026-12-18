@@ -1,5 +1,8 @@
 # Doorknock
 
+![tag:innovationlab](https://img.shields.io/badge/innovationlab-3D8BD3)
+![tag:hackathon](https://img.shields.io/badge/hackathon-5F43F1)
+
 **Read the room before you walk in.**
 
 Doorknock is a pre-meeting briefing agent. Tell it who you're meeting (a company or a person) and when, and a research crew sweeps the last 30 days of news through Tavily, drafts a one-page briefing, and a deterministic auditor rejects any claim that can't be traced to a source the crew actually fetched.
@@ -7,6 +10,16 @@ Doorknock is a pre-meeting briefing agent. Tell it who you're meeting (a company
 *Agents propose, code disposes.*
 
 **Live:** https://doorknock-b3xki.sprites.app · **Demo:** [youtu.be/Gi9SCwrX6nk](https://youtu.be/Gi9SCwrX6nk) · **Deck:** [`docs/deck/Doorknock.pdf`](docs/deck/Doorknock.pdf)
+
+## Fetch.ai Winterhack / ASI:One
+
+Doorknock is also exposed as a three-agent Fetch.ai system for ASI:One: a coordinator, a deterministic meeting-intake specialist, and a brief trust reviewer. The agents implement the Agent Chat Protocol, collaborate over typed shared state, call the live briefing engine, and surface source coverage, freshness, uncertainty, and the SHA-256 evidence receipt in chat.
+
+- Hackathon writeup, architecture, setup, and verification: [`fetch-winterhack/README.md`](fetch-winterhack/README.md)
+- Submission worksheet and three-minute demo script: [`fetch-winterhack/SUBMISSION.md`](fetch-winterhack/SUBMISSION.md)
+- Coordinator: `agent1qf6vpa5s6jke7d7dfpq4k3wxzauuxvrj6h8937qmsl4nd4pdp2vf7j895da`
+- Meeting intake: `agent1qv574pdzt2yymwg0xqswrxheel9p8wc9zjhguh7w7x2k4fyjf9k7x0yl68c`
+- Trust reviewer: `agent1q0n3lux5p3krfyetevxdd3tlxz3cwqftt7xm5z5f4cxr7sj4g3r2gqr8kp3`
 
 ## Hacksgiving on Fly.io Sprites
 
