@@ -58,7 +58,7 @@ async def send_prompt(ctx: Context):
 async def receive_response(ctx: Context, sender: str, msg: ChatMessage):
     print_text("RESPONSE", msg)
     text = msg.text()
-    if "could not identify" in text or "Doorknock briefing ready" in text or "could not complete" in text:
+    if "could not identify" in text or "intake form" in text or "Doorknock briefing ready" in text or "could not complete" in text:
         print("PROBE_COMPLETE", flush=True)
         await asyncio.sleep(0.5)
         os._exit(0)

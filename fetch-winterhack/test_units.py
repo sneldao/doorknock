@@ -4,12 +4,14 @@ import unittest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
+from doorknock_agents.cards import meeting_intake_card, meeting_text_from_selection
 from doorknock_agents.doorknock_client import compact_done, run_doorknock_brief
 from doorknock_agents.followup import answer_followup, looks_like_new_brief_request
 from doorknock_agents.formatting import compose_final_response
 from doorknock_agents.intake import extract_meeting_request
 from doorknock_agents.models import SharedAgentState
 from doorknock_agents.trust import build_trust_report
+from uagents_core.contrib.protocols.chat.cards import extract_card
 
 
 def sample_done():
@@ -56,6 +58,23 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(parsed["subject"], "OpenAI")
         self.assertEqual(parsed["meetingAt"], "today")
         self.assertTrue(parsed["assumptions"])
+
+
+class CardTests(unittest.TestCase):
+    def test_meeting_intake_card_is_valid_and_selection_maps_to_text(self):
+        card = extract_card(meeting_intake_card())
+        self.assertIsNotNone(card)
+        self.assertEqual(card.payload.fields[0].name, "subject")
+        text = meeting_text_from_selection({
+            "action": "submit_meeting_intake",
+            "subject": "Stripe",
+            "meeting_at": "tomorrow at 10am",
+            "kind": "partnership",
+            "notes": "pilot integration",
+        })
+        self.assertIn("Stripe", text)
+        self.assertIn("tomorrow at 10am", text)
+        self.assertIn("pilot integration", text)
 
 
 class TrustAndFormattingTests(unittest.TestCase):

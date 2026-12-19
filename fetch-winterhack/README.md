@@ -27,6 +27,8 @@ The system is deliberately trust-forward: **agents propose, code disposes**. If 
 
 All three implement the Agent Chat Protocol and are registered as mailbox agents. The coordinator additionally passes a shared typed state object through the specialist agents, making the collaboration explicit and auditable. Because all three hackathon agents are co-located during the demo, their internal envelopes use a local-first resolver with normal Almanac/Agentverse resolution as fallback; externally they remain mailbox agents.
 
+The coordinator supports the ASI:One Interactive Cards metadata protocol. When the meeting subject or time is missing, it returns a validated intake form card while preserving a plain-text fallback; form submissions are converted back into the normal intake-agent workflow.
+
 After a brief completes, the coordinator keeps the verified result in the current conversation and answers bounded follow-ups — summary, talk track, evidence, risks, and questions to ask — without rerunning the two-minute research workflow. Saying “new meeting …” starts a fresh brief.
 
 ## Architecture
@@ -47,7 +49,7 @@ User in ASI:One
              └─ audit score, freshness, uncertainty, receipt summary
 ```
 
-The existing briefing engine predates this hackathon and is already deployed at https://doorknock-b3xki.sprites.app. The hackathon-specific work in this directory is the Fetch.ai-native participation layer: three ACP/uAgent services, typed multi-agent orchestration, ASI/Agentverse discoverability metadata, live API adaptation, concise ASI-native responses, and the submission/demo workflow.
+The existing briefing engine predates this hackathon and is already deployed at https://doorknock-b3xki.sprites.app. The hackathon-specific work in this directory is the Fetch.ai-native participation layer: three ACP/uAgent services, typed multi-agent orchestration, ASI Interactive Cards intake, ASI/Agentverse discoverability metadata, live API adaptation, concise ASI-native responses, and the submission/demo workflow.
 
 ## Example ASI:One prompt
 
@@ -120,7 +122,7 @@ Completed checks:
 
 - Live deployment probe: `POST https://doorknock-b3xki.sprites.app/api/brief` returned HTTP 200 and completed a Stripe briefing run in approximately 136 seconds.
 - Python client integration against the live deployment completed an OpenAI briefing in approximately 139 seconds, parsed the terminal SSE `done` event, retained 35 sources, and preserved the audit verdict/receipt.
-- Seven deterministic unit tests pass, covering SSE success/error parsing, company and direct-person intake extraction, trust reporting, follow-up answers, final response rendering, and receipt/link inclusion.
+- Eight deterministic unit tests pass, covering SSE success/error parsing, interactive-card validation/selection mapping, company and direct-person intake extraction, trust reporting, follow-up answers, final response rendering, and receipt/link inclusion.
 - `test_conversation.py` completed a live coordinator → intake → briefing-engine → trust-reviewer → user round trip for the Stripe partnership prompt, including the final evidence-backed response.
 - Python files compile with `python -m compileall`.
 

@@ -18,6 +18,7 @@ from doorknock_agents.config import (
     INTAKE_ADDRESS,
     TRUST_ADDRESS,
 )
+from doorknock_agents.cards import card_selections, meeting_intake_card, meeting_text_from_selection
 from doorknock_agents.doorknock_client import compact_done, run_doorknock_brief
 from doorknock_agents.followup import answer_followup, looks_like_new_brief_request
 from doorknock_agents.formatting import compose_final_response
@@ -40,8 +41,10 @@ states: dict[str, SharedAgentState] = {}
 completed_briefs: dict[str, SharedAgentState] = {}
 
 
-def chat_message(text: str, end_session: bool = True) -> ChatMessage:
+def chat_message(text: str, end_session: bool = True, extra_content: list | None = None) -> ChatMessage:
     content = [TextContent(type="text", text=text)]
+    if extra_content:
+        content.extend(extra_content)
     if end_session:
         content.append(EndSessionContent(type="end-session"))
     return ChatMessage(timestamp=datetime.now(timezone.utc), msg_id=uuid4(), content=content)
@@ -59,8 +62,19 @@ async def handle_user_message(ctx: Context, sender: str, msg: ChatMessage):
     await ctx.send(sender, ChatAcknowledgement(timestamp=datetime.now(timezone.utc), acknowledged_msg_id=msg.msg_id))
 
     text = " ".join(item.text for item in msg.content if isinstance(item, TextContent)).strip()
+    for selection in card_selections(msg):
+        text = meeting_text_from_selection(selection) or text
+        if text:
+            break
+
     if not text:
-        await ctx.send(sender, chat_message("Tell me who you are meeting and when, for example: I have a partnership meeting with Stripe tomorrow at 10am."))
+        await ctx.send(
+            sender,
+            chat_message(
+                "Tell me who you are meeting and when, or use the intake form.",
+                extra_content=[meeting_intake_card()],
+            ),
+        )
         return
 
     ctx.logger.info(f"Coordinator received user request: {text[:160]}")
@@ -94,8 +108,9 @@ async def handle_agent_state(ctx: Context, sender: str, state: SharedAgentState)
             await ctx.send(
                 state.user_sender_address,
                 chat_message(
-                    "I can prepare the briefing, but I could not identify the company or public-role person. "
-                    "Reply with a sentence like: I have a partnership meeting with Stripe tomorrow at 10am."
+                    "I can prepare the briefing, but I need a company or public-role person and a meeting time. "
+                    "Reply in chat or use the intake form.",
+                    extra_content=[meeting_intake_card()],
                 ),
             )
             return
