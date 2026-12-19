@@ -25,7 +25,9 @@ The system is deliberately trust-forward: **agents propose, code disposes**. If 
 | `meeting-intake-winterhack` | `agent1qv574pdzt2yymwg0xqswrxheel9p8wc9zjhguh7w7x2k4fyjf9k7x0yl68c` | Deterministic natural-language meeting-request extraction | https://agentverse.ai/agents/details/agent1qv574pdzt2yymwg0xqswrxheel9p8wc9zjhguh7w7x2k4fyjf9k7x0yl68c/profile |
 | `brief-trust-reviewer-winterhack` | `agent1q0n3lux5p3krfyetevxdd3tlxz3cwqftt7xm5z5f4cxr7sj4g3r2gqr8kp3` | Evidence-quality, freshness, audit, and receipt reviewer | https://agentverse.ai/agents/details/agent1q0n3lux5p3krfyetevxdd3tlxz3cwqftt7xm5z5f4cxr7sj4g3r2gqr8kp3/profile |
 
-All three implement the Agent Chat Protocol and are registered as mailbox agents. The coordinator additionally passes a shared typed state object through the specialist agents, making the collaboration explicit and auditable.
+All three implement the Agent Chat Protocol and are registered as mailbox agents. The coordinator additionally passes a shared typed state object through the specialist agents, making the collaboration explicit and auditable. Because all three hackathon agents are co-located during the demo, their internal envelopes use a local-first resolver with normal Almanac/Agentverse resolution as fallback; externally they remain mailbox agents.
+
+After a brief completes, the coordinator keeps the verified result in the current conversation and answers bounded follow-ups — summary, talk track, evidence, risks, and questions to ask — without rerunning the two-minute research workflow. Saying “new meeting …” starts a fresh brief.
 
 ## Architecture
 
@@ -118,7 +120,8 @@ Completed checks:
 
 - Live deployment probe: `POST https://doorknock-b3xki.sprites.app/api/brief` returned HTTP 200 and completed a Stripe briefing run in approximately 136 seconds.
 - Python client integration against the live deployment completed an OpenAI briefing in approximately 139 seconds, parsed the terminal SSE `done` event, retained 35 sources, and preserved the audit verdict/receipt.
-- Six deterministic unit tests pass, covering SSE success/error parsing, company and direct-person intake extraction, trust reporting, final response rendering, and receipt/link inclusion.
+- Seven deterministic unit tests pass, covering SSE success/error parsing, company and direct-person intake extraction, trust reporting, follow-up answers, final response rendering, and receipt/link inclusion.
+- `test_conversation.py` completed a live coordinator → intake → briefing-engine → trust-reviewer → user round trip for the Stripe partnership prompt, including the final evidence-backed response.
 - Python files compile with `python -m compileall`.
 
 Additional ASI:One shared-chat links and the final demo-video URL are listed in `SUBMISSION.md` once recorded.

@@ -5,6 +5,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestServer
 
 from doorknock_agents.doorknock_client import compact_done, run_doorknock_brief
+from doorknock_agents.followup import answer_followup, looks_like_new_brief_request
 from doorknock_agents.formatting import compose_final_response
 from doorknock_agents.intake import extract_meeting_request
 from doorknock_agents.models import SharedAgentState
@@ -77,6 +78,23 @@ class TrustAndFormattingTests(unittest.TestCase):
         self.assertIn("PASS — 1/1", response)
         self.assertIn("abc1234567890", response)
         self.assertIn("https://doorknock-b3xki.sprites.app/?run=run-test", response)
+        self.assertIn("Follow up in this chat", response)
+
+    def test_followup_answers_from_completed_brief(self):
+        brief = sample_done()
+        report = build_trust_report(brief)
+        state = SharedAgentState(
+            chat_session_id="session",
+            query="query",
+            user_sender_address="user",
+            subject="Stripe",
+            brief_json=json.dumps(brief),
+            trust_json=json.dumps(report),
+        )
+        self.assertIn("Opening talk track", answer_followup(state, "what should I say first?"))
+        self.assertIn("Evidence posture", answer_followup(state, "what evidence do we have?"))
+        self.assertFalse(looks_like_new_brief_request("what should I ask?"))
+        self.assertTrue(looks_like_new_brief_request("new meeting with OpenAI tomorrow"))
 
 
 class DoorknockClientTests(unittest.IsolatedAsyncioTestCase):

@@ -81,7 +81,7 @@ When the final answer lands, point to:
 
 ### 2:45–3:00 — close
 
-“This is a hireable agent because the output is not just text. It is a bounded business workflow with evidence, audit, freshness, and failure transparency — orchestrated across three Fetch.ai agents and completed inside ASI:One.”
+“This is a hireable agent because the output is not just text. It is a bounded business workflow with evidence, audit, freshness, follow-up utility, and failure transparency — orchestrated across three Fetch.ai agents and completed inside ASI:One.”
 
 ## Final operational checklist
 

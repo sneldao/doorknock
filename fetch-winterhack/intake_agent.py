@@ -14,6 +14,7 @@ from uagents_core.contrib.protocols.chat import (
 from doorknock_agents.config import INTAKE_SEED
 from doorknock_agents.intake import extract_meeting_request, intake_text_report
 from doorknock_agents.models import SharedAgentState
+from doorknock_agents.resolver import build_local_first_resolver
 from doorknock_agents.trust import dumps_compact
 
 agent = Agent(
@@ -21,6 +22,7 @@ agent = Agent(
     seed=INTAKE_SEED,
     port=8031,
     mailbox=True,
+    resolve=build_local_first_resolver(),
     readme_path=str(Path(__file__).parent / "agentverse" / "intake.md"),
     description="Deterministic specialist that turns natural-language meeting requests into structured subject, time, kind, notes, missing fields, and assumptions for briefing workflows.",
     publish_agent_details=True,

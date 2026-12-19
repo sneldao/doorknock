@@ -16,6 +16,7 @@ from uagents_core.contrib.protocols.chat import (
 
 from doorknock_agents.config import DOORKNOCK_API_URL, TRUST_SEED
 from doorknock_agents.models import SharedAgentState
+from doorknock_agents.resolver import build_local_first_resolver
 from doorknock_agents.trust import build_trust_report, dumps_compact, trust_text
 
 agent = Agent(
@@ -23,6 +24,7 @@ agent = Agent(
     seed=TRUST_SEED,
     port=8022,
     mailbox=True,
+    resolve=build_local_first_resolver(),
     readme_path=str(Path(__file__).parent / "agentverse" / "trust.md"),
     description="Evidence-quality reviewer for completed Doorknock briefs: audit verdict, source coverage, freshness, uncertain claims, and SHA-256 receipt integrity.",
     publish_agent_details=True,

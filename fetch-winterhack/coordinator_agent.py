@@ -19,14 +19,17 @@ from doorknock_agents.config import (
     TRUST_ADDRESS,
 )
 from doorknock_agents.doorknock_client import compact_done, run_doorknock_brief
+from doorknock_agents.followup import answer_followup, looks_like_new_brief_request
 from doorknock_agents.formatting import compose_final_response
 from doorknock_agents.models import SharedAgentState
+from doorknock_agents.resolver import build_local_first_resolver
 
 agent = Agent(
     name="doorknock-coordinator-winterhack",
     seed=COORDINATOR_SEED,
     port=8020,
     mailbox=True,
+    resolve=build_local_first_resolver(),
     readme_path=str(Path(__file__).parent / "agentverse" / "coordinator.md"),
     description="Hireable pre-meeting briefing coordinator: researches companies or public-role people, orchestrates specialist agents, and returns evidence-audited talk tracks with a verifiable receipt.",
     publish_agent_details=True,
@@ -34,6 +37,7 @@ agent = Agent(
 
 chat_proto = Protocol(spec=chat_protocol_spec)
 states: dict[str, SharedAgentState] = {}
+completed_briefs: dict[str, SharedAgentState] = {}
 
 
 def chat_message(text: str, end_session: bool = True) -> ChatMessage:
@@ -60,6 +64,11 @@ async def handle_user_message(ctx: Context, sender: str, msg: ChatMessage):
         return
 
     ctx.logger.info(f"Coordinator received user request: {text[:160]}")
+    completed = completed_briefs.get(sender)
+    if completed and not looks_like_new_brief_request(text):
+        await ctx.send(sender, chat_message(answer_followup(completed, text)))
+        return
+
     session_id = str(ctx.session)
     state = SharedAgentState(
         chat_session_id=session_id,
@@ -129,6 +138,7 @@ async def handle_agent_state(ctx: Context, sender: str, state: SharedAgentState)
         return
 
     if state.stage == "trust_complete":
+        completed_briefs[state.user_sender_address] = state
         response = compose_final_response(state)
         await ctx.send(state.user_sender_address, chat_message(response))
         return

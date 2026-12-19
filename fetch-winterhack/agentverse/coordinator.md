@@ -16,5 +16,6 @@ Tell it who you are meeting and when:
 2. Calls the live Doorknock briefing engine, which sweeps the last 30 days of news and evidence.
 3. Delegates audit interpretation to the Brief Trust Reviewer agent.
 4. Returns a concise meeting brief with talk track, discussion points, audit verdict, freshness, source count, and SHA-256 receipt.
+5. Answers bounded follow-ups in the same conversation — summary, talk track, evidence, risks, and questions to ask — without rerunning the research workflow.
 
 Doorknock is designed for meetings with companies and public-role people. It is not a private-person lookup tool. If a run cannot be verified, the agent fails explicitly instead of inventing a confident answer.

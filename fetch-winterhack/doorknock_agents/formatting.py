@@ -75,4 +75,7 @@ def compose_final_response(state) -> str:
         for url in sources[:4]:
             lines.append(f"- {url}")
 
+    lines.append("")
+    lines.append("Follow up in this chat for the summary, talk track, evidence, risks, or questions to ask. Say “new meeting …” to start a different brief.")
+
     return "\n".join(lines).strip()
