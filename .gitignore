@@ -41,3 +41,10 @@ docs/plan/*.local.md
 # video production media — keep local, never commit (scripts/docs stay tracked)
 docs/video/*.mp4
 docs/video/audio/
+
+# morning digest — local agenda and artifacts
+/agenda.json
+/briefs/
+
+# opt-in adapter — installed only when explicitly enabled
+/integrations/mcp/node_modules/

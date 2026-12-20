@@ -640,6 +640,12 @@ export function repairBriefing(
   const headline = cleanSentences(briefing.headline) || keep[0]?.headline || "";
   const situation = cleanSentences(briefing.situation) || "See the developments below.";
 
+  const openQuestions = clean(briefing.openQuestions ?? []);
+  // If the audit dropped a development or question, the advisory tablePlan's
+  // indexes may silently point at unrelated records — drop it.
+  const droppedReferences =
+    keep.length !== briefing.keyDevelopments.length ||
+    openQuestions.length !== (briefing.openQuestions ?? []).length;
   return {
     briefing: {
       ...briefing,
@@ -647,7 +653,8 @@ export function repairBriefing(
       situation,
       keyDevelopments: keep,
       discussionPoints: clean(briefing.discussionPoints ?? []),
-      openQuestions: clean(briefing.openQuestions ?? []),
+      openQuestions,
+      ...(droppedReferences && briefing.tablePlan ? { tablePlan: undefined } : {}),
       ...(briefing.talkTrack ? { talkTrack: clean(briefing.talkTrack) } : {}),
     },
     uncertain,

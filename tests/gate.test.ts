@@ -262,3 +262,73 @@ test("names() — dotted initialisms and digit tokens are never names", () => {
   expect(names("The board set FY2027 targets for Acme.")).toEqual(["Acme"]);
   expect(names("Q3 results and 3M volume.")).toEqual([]);
 });
+
+describe("repairBriefing — stale tablePlan", () => {
+  const rounds: SearchRound[] = [
+    {
+      query: "Acme Corp news",
+      topic: "news",
+      days: 30,
+      hits: [
+        {
+          title: "Acme raises Series C",
+          url: "https://news.example.com/acme-series-c",
+          snippet: "Acme Corp raised $40 million in a Series C led by North Peak Capital, the company announced Tuesday.",
+          published: "2026-11-10",
+          days: 30,
+        },
+        {
+          title: "Acme hires new CFO",
+          url: "https://news.example.com/acme-cfo",
+          snippet: "Acme Corp appointed Dana Reyes as chief financial officer.",
+          published: "2026-11-05",
+          days: 30,
+        },
+      ],
+    },
+  ];
+  const mk = (ghost: boolean): Briefing => ({
+    masthead: "t",
+    headline: "Acme is moving fast",
+    situation: "Acme changed.",
+    keyDevelopments: [
+      {
+        headline: "Acme raises Series C",
+        summary: "Acme raised a fresh round led by North Peak Capital, per the announcement.",
+        whyItMatters: "Fresh capital changes what Acme can commit to.",
+        sourceUrls: ["https://news.example.com/acme-series-c"],
+        happenedWithinWindow: true,
+      },
+      ghost
+        ? {
+            headline: "Acme launches a product nobody cited",
+            summary: "Untraced claim.",
+            whyItMatters: "Untraced.",
+            sourceUrls: ["https://news.example.com/not-in-transcript"],
+            happenedWithinWindow: true,
+          }
+        : {
+            headline: "Acme hires a CFO",
+            summary: "Acme Corp appointed Dana Reyes as chief financial officer.",
+            whyItMatters: "The move changes reporting.",
+            sourceUrls: ["https://news.example.com/acme-cfo"],
+            happenedWithinWindow: true,
+          },
+    ],
+    discussionPoints: [],
+    openQuestions: ["What does the raise imply?"],
+    tablePlan: { left: 0, right: 1, question: 0, tool: "scope" },
+  });
+
+  test("dropped development or question drops the advisory tablePlan", () => {
+    const { briefing } = repairBriefing(mk(true), rounds, undefined, "2026-11-20");
+    expect(briefing.keyDevelopments).toHaveLength(1);
+    expect(briefing.tablePlan).toBeUndefined();
+  });
+
+  test("fully retained briefing keeps a valid tablePlan", () => {
+    const { briefing } = repairBriefing(mk(false), rounds, undefined, "2026-11-20");
+    expect(briefing.keyDevelopments).toHaveLength(2);
+    expect(briefing.tablePlan).toEqual({ left: 0, right: 1, question: 0, tool: "scope" });
+  });
+});

@@ -241,6 +241,8 @@ export async function runBriefing(
     `- Preserve the exact metric wording from the source — its noun, unit, period and qualifiers: if the source says orders, write orders, not sales; if it says weekly, do not write monthly.`,
     `- Name no person, company or product that is not in the developments, the background, or the meeting details above.`,
     `- Do not restate today's date or the meeting time in the brief — the reader knows them.`,
+    `- livingLayout: order the interactive tools for this meeting. Include EvidenceRail and SourceLens; also choose either or both of QuestionDeck (unresolved questions) and AgendaPreview (timed agenda). Put the most useful first. Only use these component names, once each. Never put claims, instructions or URLs here.`,
+    `- tablePlan (optional): only when two distinct retained developments invite a useful comparison, choose their zero-based keyDevelopments indexes left and right, a zero-based openQuestions index question that probes their difference, and the initial interactive tool: scope for feasibility, budget for cost or blocker for dependencies. Omit if the sources are not comparable. Do not assume the two accounts conflict.`,
     `- openQuestions: 2-6 questions the reader should ask or resolve before walking in.`,
   ].join("\n");
 

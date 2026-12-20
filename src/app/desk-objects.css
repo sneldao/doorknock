@@ -1,0 +1,175 @@
+/* desk-objects — illustrated feedback instruments. Animation only under
+ * prefers-reduced-motion: no-preference; everything static & legible otherwise. */
+
+/* ── intake door ───────────────────────────────────────────────────────── */
+.dkobj-entry {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  width: 100%;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  font-family: var(--lb-serif); font-style: italic; font-size: 15px; color: inherit;
+}
+.dkobj-entry:disabled { cursor: not-allowed; opacity: .55; }
+.dkobj-entry:focus-visible { outline: 2px solid var(--lb-green); outline-offset: 4px; border-radius: 6px; }
+.dkobj-door { width: 100%; max-width: 410px; height: auto; display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-door-leaf { transform-origin: 78px 130px; transition: transform .35s ease-out; }
+  .dkobj-entry:enabled:is(:hover, :focus-visible) .dkobj-door-leaf {
+    transform: perspective(650px) rotateY(24deg);
+  }
+  .dkobj-entry:enabled:is(:hover, :focus-visible) .knock-ring { animation: knock-swing 620ms ease-out; }
+}
+
+/* ── arrival overlay (one-shot, decorative) ────────────────────────────── */
+.dkobj-arrival { display: none; }
+@media print { .dkobj-arrival { display: none !important; } }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-arrival {
+    display: block; position: absolute; inset: 0; z-index: 5;
+    overflow: clip; pointer-events: none;
+    animation: dkobj-clear 920ms linear both;
+  }
+  @keyframes dkobj-clear {
+    0%, 76% { opacity: 1; visibility: visible; }
+    100% { opacity: 0; visibility: hidden; }
+  }
+  .dkobj-leaf {
+    position: absolute; inset: 0; transform-origin: left center;
+    animation: dkobj-leaf-open 800ms ease-out 120ms both;
+  }
+  .dkobj-leaf-panel {
+    position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: stretch;
+    background: #235742; border-right: 4px solid #3a2c14;
+    box-shadow: 12px 0 24px rgba(29,33,29,.4);
+    gap: 8%; padding: 10%;
+  }
+  .dkobj-leaf-pane {
+    flex: 1 1 40%; min-height: 30%; border-radius: 4px;
+    background: #122b20; border: 1.5px solid #b8860b; box-shadow: inset 0 2px 6px rgba(0,0,0,.45);
+  }
+  .dkobj-leaf-knocker {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    display: block;
+    animation: dkobj-knock 520ms ease-out both;
+  }
+  @keyframes dkobj-knock {
+    0%, 100% { transform: translate(-50%, -50%) rotate(0); }
+    25% { transform: translate(-50%, -50%) rotate(-6deg); }
+    60% { transform: translate(-50%, -50%) rotate(4deg); }
+  }
+  @keyframes dkobj-leaf-open {
+    0% { transform: perspective(1400px) rotateY(0); opacity: 1; }
+    55% { transform: perspective(1400px) rotateY(66deg); opacity: 1; }
+    100% { transform: perspective(1400px) rotateY(92deg); opacity: 0; }
+  }
+  .dkobj-dossier { position: absolute; left: 50%; top: 18%; width: min(420px, 80%); transform: translateX(-50%); }
+  .dkobj-dossier-back {
+    position: absolute; inset: 0; border-radius: 4px;
+    background: #e3cf9f; border: 1.5px solid #8a744a;
+    box-shadow: 0 6px 16px rgba(29,33,29,.35);
+  }
+  .dkobj-dossier-cover {
+    position: relative; padding: 14px 18px 18px; min-height: 120px; border-radius: 4px;
+    background: #e3cf9f; border: 1.5px solid #8a744a;
+    transform-origin: top center;
+    animation: dkobj-dossier-lift 700ms ease-out 60ms both;
+  }
+  @keyframes dkobj-dossier-lift {
+    0% { transform: perspective(700px) rotateX(0); }
+    100% { transform: perspective(700px) rotateX(84deg); }
+  }
+  .dkobj-dossier-tab {
+    display: inline-block; font-family: var(--lb-mono); font-size: 11px; color: #3a2c14;
+    background: #f2e8d0; border: 1px solid #8a744a; border-radius: 3px 3px 0 0;
+    padding: 3px 10px; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .dkobj-dossier-rule { display: block; height: 1px; background: #8a744a; margin: 10px 0; }
+  .dkobj-dossier-pin {
+    position: absolute; left: 50%; top: 46px; width: 16px; height: 16px; margin-left: -8px;
+    border: 3px solid #b8860b; border-radius: 50%; background: transparent;
+  }
+}
+
+/* persistent file tab on reopened meetings */
+.dkobj-filetab {
+  display: inline-block; font-family: var(--lb-mono); font-size: 10px;
+  background: #e3cf9f; color: #3a2c14; border: 1px solid #8a744a; border-bottom: 0;
+  border-radius: 4px 4px 0 0; padding: 2px 9px; margin-right: 6px; vertical-align: middle;
+}
+
+/* ── empty-seat chair ──────────────────────────────────────────────────── */
+.dkobj-chair { width: 96px; height: auto; display: block; }
+
+/* ── incoming note ─────────────────────────────────────────────────────── */
+.dkobj-note { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.dkobj-env { width: 44px; height: auto; flex: none; overflow: visible; }
+.dkobj-note-label { font-family: var(--lb-serif); font-style: italic; font-size: 13.5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-env { animation: dkobj-env-in 620ms ease-out both; }
+  .dkobj-env-letter { transform-origin: 30px 12px; animation: dkobj-letter-up 620ms ease-out 140ms both; }
+  @keyframes dkobj-env-in { 0% { transform: translateY(-26px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+  @keyframes dkobj-letter-up { 0% { transform: translateY(10px); } 100% { transform: translateY(-6px); } }
+}
+
+/* ── review pencil ─────────────────────────────────────────────────────── */
+.dkobj-pencil { display: inline-block; width: 22px; height: 22px; vertical-align: -5px; }
+.dkobj-uline { display: block; width: 100%; height: 8px; margin-top: -2px; transform-origin: left; }
+.dkobj-flagwrap { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-uline { animation: dkobj-uline 400ms ease-out 120ms both; }
+  @keyframes dkobj-uline { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
+
+/* ── pushpin / pinned note ─────────────────────────────────────────────── */
+.dkobj-pin { display: inline-block; width: 14px; height: auto; margin-right: 5px; vertical-align: -3px; }
+.dkobj-pinned {
+  position: relative; margin: 14px auto 0; padding: 20px 14px 12px; max-width: 380px;
+  overflow-wrap: anywhere;
+  background: #fff9e8; border: 1px solid #b29c72;
+  box-shadow: 0 2px 6px rgba(29,33,29,.22);
+}
+.dkobj-pinned::before { /* torn lower edge — kept off the pin */
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 8px;
+  background: linear-gradient(135deg, transparent 0 6px, rgba(178,156,114,.6) 6px 8px);
+}
+.dkobj-pinned .dkobj-pin { position: absolute; top: 2px; left: 50%; margin-left: -7px; margin-right: 0; }
+.dkobj-pinned-text { margin: 0; font-family: var(--lb-serif); font-style: italic; font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-pinned { animation: dkobj-pin-in 520ms cubic-bezier(.2,1.4,.4,1) both; }
+  @keyframes dkobj-pin-in { 0% { transform: translateY(-14px) rotate(-3deg); opacity: 0; } 70% { transform: translateY(1px) rotate(.5deg); } 100% { transform: none; opacity: 1; } }
+  .lb-bar-row.lb-pinned { animation: dkobj-pin-in 400ms ease-out both; }
+  .dkobj-pinned .dkobj-pin, .lb-pinned .dkobj-pin { animation: dkobj-tack 300ms 150ms both; }
+  @keyframes dkobj-tack { from { transform: translateY(-9px) scale(1.5); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+
+/* ── desk clock ────────────────────────────────────────────────────────── */
+.dkobj-clock { width: 150px; height: auto; display: block; margin-inline: auto; }
+
+/* ── ink stamp ─────────────────────────────────────────────────────────── */
+.dkobj-stamp { display: inline-block; width: 150px; max-width: 45%; transform: rotate(-5deg); color: #983e2c; }
+.dkobj-stamp svg { display: block; width: 100%; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-stamp { animation: dkobj-stamp-in 420ms cubic-bezier(.3,1.6,.5,1) both; }
+  @keyframes dkobj-stamp-in {
+    0% { transform: rotate(-5deg) scale(1.8); opacity: 0; }
+    60% { transform: rotate(-5deg) scale(.94); opacity: 1; }
+    100% { transform: rotate(-5deg) scale(1); }
+  }
+}
+
+/* ── letter preview motif ──────────────────────────────────────────────── */
+.dkobj-letter-glyph { width: 106px; height: auto; flex: none; }
+.dkobj-mail-page { transform: translateY(12px); }
+.lb-letter[open] .dkobj-mail-page { transform: translateY(-16px); }
+.dkobj-mail-flap { transform-origin: 60px 36px; }
+.lb-letter[open] .dkobj-mail-flap { transform: scaleY(-.9); }
+@media (prefers-reduced-motion: no-preference) {
+  .dkobj-mail-page, .dkobj-mail-flap { transition: transform .35s ease-out; }
+}
+
+/* ── dark mode ─────────────────────────────────────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  .dkobj-pinned { background: #2a2f27; border-color: #41483f; }
+  .dkobj-filetab { background: #3a3524; color: #e8e2d0; border-color: #6b5a36; }
+  .dkobj-note-label { color: #e8e2d0; }
+  .dkobj-stamp { color: #ff9d7e; }
+}

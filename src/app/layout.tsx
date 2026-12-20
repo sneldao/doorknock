@@ -5,9 +5,9 @@ import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Doorknock — the pre-meeting briefing agent",
+  title: "Doorknock — meeting workspace",
   description:
-    "Tell Doorknock who you're meeting and when. A research crew sweeps the last 30 days and hands you a one-page brief — every claim traced to a source.",
+    "Prepare an agenda, check your evidence and run the meeting — then carry open work into the next one. Optional research produces a source-audited brief.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

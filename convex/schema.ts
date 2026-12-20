@@ -33,4 +33,11 @@ export default defineSchema({
     lastRunAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index("by_enabled", ["enabled"]),
+
+  messagingSpaces: defineTable({
+    spaceId: v.string(),
+    activeRunId: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_spaceId", ["spaceId"]),
 });

@@ -30,6 +30,13 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly DOORKNOCK_APP_ORIGIN: string | undefined;
+  readonly DOORKNOCK_RUN_KEY: string;
+  readonly PHOTON_ALLOWED_SPACES: string | undefined;
+  readonly PHOTON_API_KEY: string | undefined;
+  readonly PHOTON_BASE_URL: string | undefined;
+  readonly PHOTON_PROJECT_ID: string | undefined;
+  readonly PHOTON_WEBHOOK_SECRET: string | undefined;
 };
 
 /**

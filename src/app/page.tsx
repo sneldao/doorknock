@@ -1,11 +1,23 @@
 "use client";
 
+import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MeetingWorkspace, type WorkspaceHandle } from "./meeting-workspace";
+import type { LivingMeeting } from "@/lib/living-brief";
 import { ConvexProvider, ConvexReactClient, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import type { Briefing, Development, DevelopmentFreshness, GateVerdict, KaneVerdict, RunEvent, SourceMeta } from "@/lib/types";
+import { AskBrief } from "./ask-brief";
+import { MeetingIntake } from "./meeting-intake";
+import type { Briefing, BriefRequest, Development, DevelopmentFreshness, GateVerdict, KaneVerdict, RunEvent, SourceMeta } from "@/lib/types";
 import type { RunSummary } from "@/lib/runs";
 
+const LivingBrief = dynamic(() => import("./living-brief"), {
+  ssr: false,
+  loading: () => <p role="status">Opening living brief…</p>,
+});
+
+type Trust = ReturnType<typeof import("@/lib/brief-answers").trustSummary>;
 type Phase = "form" | "running" | "brief";
 
 const KINDS = [
@@ -17,6 +29,13 @@ const KINDS = [
 ];
 
 export default function Page() {
+  // The default surface is the meeting workspace; the research flow is a
+  // secondary pane. Deep links (?run=…, ?research=1) open research directly —
+  // detected in the mount effect so SSR and the first client render agree.
+  const [mode, setMode] = useState<"desk" | "research">("desk");
+  const wsHandle = useRef<WorkspaceHandle | null>(null);
+  const [living, setLiving] = useState<{ draft: LivingMeeting | null; dirty: boolean } | null>(null);
+  const [importConfirm, setImportConfirm] = useState(false);
   const [phase, setPhase] = useState<Phase>("form");
   const [subject, setSubject] = useState("");
   const [meetingAt, setMeetingAt] = useState("");
@@ -30,8 +49,8 @@ export default function Page() {
   const [sourceMeta, setSourceMeta] = useState<SourceMeta[]>([]);
   const [freshness, setFreshness] = useState<DevelopmentFreshness[]>([]);
   const [receipt, setReceipt] = useState<string | null>(null);
-  // Desk library data now comes from <DeskLibrary> (Convex realtime
-  // subscription when configured, /api/runs fetch otherwise).
+  const [trust, setTrust] = useState<Trust | null>(null);
+  const [canVerify, setCanVerify] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const [verifyEvents, setVerifyEvents] = useState<RunEvent[]>([]);
   const [verifying, setVerifying] = useState(false);
@@ -39,38 +58,34 @@ export default function Page() {
   const [kaneTestUrl, setKaneTestUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<{ id: string; email: string } | null>(null);
+  const [authEnabled, setAuthEnabled] = useState(false);
+  const [realtime, setRealtime] = useState(false);
   const runIdRef = useRef(0);
 
-  // Optional WorkOS session (masthead link + library filtering).
+  // Optional session + whether the Convex realtime desk is usable.
   useEffect(() => {
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setAuthUser(j?.user ?? null))
+      .then((j) => {
+        setAuthEnabled(!!j?.enabled);
+        setAuthUser(j?.user ?? null);
+        setRealtime(!!j?.realtime);
+      })
       .catch(() => {});
   }, []);
 
   // Re-open a stored brief at /?run=<id> — the stable URL Kane audits.
+  // The deep-link hash (#talk, #ask…) survives the async load.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("run");
-    if (!id) return;
-    fetch(`/api/runs/${encodeURIComponent(id)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (j?.briefing && j?.gate) {
-          setBriefing(j.briefing);
-          setUncertain(j.uncertain ?? []);
-          setGate(j.gate);
-          setSources(j.sources ?? []);
-          setSourceMeta(j.sourceMeta ?? []);
-          setFreshness(j.freshness ?? []);
-          setReceipt(j.receipt ?? null);
-          setRunId(j.id);
-          setPhase("brief");
-        } else {
-          setError("That run has expired — finished runs are kept for 24 hours.");
-        }
-      })
-      .catch(() => setError("Could not load that run."));
+    // Deferred so SSR and the first client render agree (hydration).
+    const t = setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("run");
+      if (id || params.get("research") === "1") setMode("research");
+      else if (params.get("living") === "1") setLiving({ draft: null, dirty: false });
+      if (id) void loadRun(id);
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   async function readSSE(
@@ -97,31 +112,135 @@ export default function Page() {
     }
   }
 
-  async function loadRun(id: string) {
-    const r = await fetch(`/api/runs/${encodeURIComponent(id)}`);
-    if (!r.ok) return;
-    const j = await r.json();
-    setBriefing(j.briefing);
-    setUncertain(j.uncertain ?? []);
-    setGate(j.gate);
-    setSources(j.sources ?? []);
-    setSourceMeta(j.sourceMeta ?? []);
-    setFreshness(j.freshness ?? []);
-    setReceipt(j.receipt ?? null);
-    setRunId(j.id);
-    setKaneVerdict(null);
-    setKaneTestUrl(null);
-    setVerifyEvents([]);
+  /** The one path that opens a brief — initial ?run, library rows, the
+   *  sample, and Kane repairs all land here. `repaired` keeps the Kane
+   *  verdict and verify feed visible across a FIXER re-filing. */
+  async function loadRun(id: string, repaired = false) {
+    const myRun = ++runIdRef.current;
+    try {
+      const r = await fetch(`/api/runs/${encodeURIComponent(id)}`);
+      if (runIdRef.current !== myRun) return;
+      if (!r.ok) {
+        setError(
+          r.status === 404
+            ? "Brief unavailable. It may have expired or require sign-in."
+            : r.status === 503
+              ? "Brief storage is not configured on this desk."
+              : `Could not load that brief (${r.status}).`,
+        );
+        return;
+      }
+      const j = await r.json();
+      if (runIdRef.current !== myRun) return;
+      if (!j?.briefing || !j?.gate) {
+        setError("Brief unavailable. It may have expired or require sign-in.");
+        return;
+      }
+      setBriefing(j.briefing);
+      setUncertain(j.uncertain ?? []);
+      setGate(j.gate);
+      setSources(j.sources ?? []);
+      setSourceMeta(j.sourceMeta ?? []);
+      setFreshness(j.freshness ?? []);
+      setReceipt(j.receipt ?? null);
+      setTrust(j.trust ?? null);
+      setCanVerify(!!j.canVerify);
+      setRunId(j.id ?? id);
+      if (!repaired) {
+        setKaneVerdict(null);
+        setKaneTestUrl(null);
+        setVerifyEvents([]);
+        setEvents([]);
+      }
+      setVerifying(false);
+      setError(null);
+      setPhase("brief");
+      history.replaceState(null, "", `/?run=${encodeURIComponent(id)}${window.location.hash}`);
+      if (!window.location.hash) window.scrollTo(0, 0);
+    } catch {
+      if (runIdRef.current === myRun) setError("Could not load that brief.");
+    }
   }
 
-  // Deep links (?run=<id>#talk): the brief loads async, so scroll after render.
+  // Deep links (?run=<id>#ask, #talk…): the brief loads async, so scroll
+  // after render. No hash means land at the top, not the document foot.
   useEffect(() => {
     if (phase !== "brief" || !briefing) return;
     const hash = window.location.hash.slice(1);
-    if (!hash) return;
+    if (!hash) {
+      window.scrollTo(0, 0);
+      return;
+    }
     const el = document.getElementById(hash);
     if (el) el.scrollIntoView({ block: "start" });
   }, [phase, briefing]);
+
+  function backToDesk() {
+    runIdRef.current++;
+    setPhase("form");
+    setBriefing(null);
+    setUncertain([]);
+    setGate(null);
+    setSources([]);
+    setSourceMeta([]);
+    setFreshness([]);
+    setReceipt(null);
+    setTrust(null);
+    setCanVerify(false);
+    setRunId(null);
+    setVerifyEvents([]);
+    setKaneVerdict(null);
+    setKaneTestUrl(null);
+    setVerifying(false);
+    setError(null);
+    setEvents([]);
+    setImportConfirm(false);
+    history.replaceState(null, "", "/");
+    window.scrollTo(0, 0);
+    setMode("desk");
+  }
+
+  // Deliberate workspace action — opens the research form with only the three
+  // reviewed fields. No notes, people or evidence ever leave the workspace.
+  function openResearch(req: { subject: string; meetingAt: string; kind: string }) {
+    backToDesk();
+    const kind = KINDS.some((k) => k.value === req.kind) ? (req.kind as BriefRequest["kind"]) : "general";
+    applyDraft({ subject: req.subject, meetingAt: req.meetingAt, kind });
+    setMode("research");
+    history.replaceState(null, "", "/?research=1");
+    window.scrollTo(0, 0);
+  }
+
+  function useInMeeting() {
+    const h = wsHandle.current;
+    if (!h || !briefing) return;
+    // loadRun does not return the request — seed a new draft from the brief
+    // itself rather than trusting whatever the form fields happen to hold.
+    const added = h.importBrief({
+      // only a passing gate seeds open questions and the living layout —
+      // repaired/failed briefs keep the audited rows but no advisory extras
+      briefing: gate?.pass ? briefing : { ...briefing, openQuestions: [], livingLayout: undefined, tablePlan: undefined },
+      sources,
+      subject: briefing.masthead,
+      meetingAt: "",
+      kind: "general",
+    });
+    if (added > 0 || h.current()) {
+      setImportConfirm(false);
+      setMode("desk");
+      history.replaceState(null, "", "/");
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function applyDraft(draft: Partial<BriefRequest>) {
+    // Unparsed fields are cleared so a stale value can't ride along into a
+    // different meeting.
+    setSubject(draft.subject ?? "");
+    setMeetingAt(draft.meetingAt ?? "");
+    setKind(draft.kind ?? "general");
+    setNotes(draft.notes ?? "");
+  }
 
   async function knock(e: React.FormEvent) {
     e.preventDefault();
@@ -136,6 +255,11 @@ export default function Page() {
     setSources([]);
     setFreshness([]);
     setReceipt(null);
+    setTrust(null);
+    setCanVerify(false);
+    setKaneVerdict(null);
+    setKaneTestUrl(null);
+    setVerifyEvents([]);
 
     try {
       const res = await fetch("/api/brief", {
@@ -146,6 +270,7 @@ export default function Page() {
           meetingAt,
           kind,
           notes: notes.trim(),
+          requireSignIn: Boolean(authUser),
         }),
       });
       if (!res.ok || !res.body) {
@@ -161,17 +286,21 @@ export default function Page() {
           setBriefing(ev.briefing);
           setUncertain(ev.uncertain ?? []);
           setGate(ev.gate);
+          setSources(ev.sources ?? []);
           setSourceMeta(ev.sourceMeta ?? []);
           setFreshness(ev.freshness ?? []);
           setReceipt(ev.receipt ?? null);
+          setTrust(ev.trust ?? null);
+          setCanVerify(!!ev.canVerify);
           setRunId(ev.runId ?? null);
           setKaneVerdict(null);
           setKaneTestUrl(null);
           setVerifyEvents([]);
           setPhase("brief");
-          // Every brief ships verified: the server asks for an automatic
-          // Kane audit; KANE_AUTO_VERIFY=off on the host disables it.
-          if (ev.autoVerify && ev.runId) void verifyWithKane(ev.runId);
+          if (ev.runId) {
+            history.replaceState(null, "", `/?run=${encodeURIComponent(ev.runId)}`);
+          }
+          if (ev.autoVerify && ev.canVerify && ev.runId) void verifyWithKane(ev.runId);
           return false;
         }
         if (ev.type === "error") {
@@ -215,9 +344,10 @@ export default function Page() {
       await readSSE(res.body, myRun, (ev) => {
         setVerifyEvents((prev) => [...prev, ev]);
         if (ev.type === "verifyDone") {
+          setVerifying(false);
           setKaneVerdict(ev.verdict);
           setKaneTestUrl(ev.verdict.testUrl ?? null);
-          if (ev.runId !== id) void loadRun(ev.runId);
+          if (ev.runId !== id) void loadRun(ev.runId, true);
           return false;
         }
         if (ev.type === "error") {
@@ -226,9 +356,10 @@ export default function Page() {
         }
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Verification failed to start.");
+      if (runIdRef.current === myRun)
+        setError(err instanceof Error ? err.message : "Verification failed to start.");
     } finally {
-      setVerifying(false);
+      if (runIdRef.current === myRun) setVerifying(false);
     }
   }
 
@@ -238,56 +369,158 @@ export default function Page() {
   const gatewayVerdict = [...events].reverse().find(
     (e): e is Extract<RunEvent, { type: "gatewayGate" }> => e.type === "gatewayGate",
   )?.verdict;
+  const mismatched = trust?.receiptStatus === "mismatch";
+  const isSample = runId === "sample";
+
+  // Living brief: the workspace stays mounted (hidden) so its draft and
+  // handle survive; applyLiving commits the snapshot back on close/save.
+  function closeLiving(doc: LivingMeeting | null) {
+    if (doc) {
+      // reject would mean a different draft is open in the editor — keep the
+      // living view up rather than silently dropping the user's edits
+      if (!wsHandle.current?.applyLiving(doc)) return;
+    }
+    setLiving(null);
+    history.replaceState(null, "", "/");
+    window.scrollTo(0, 0);
+  }
+  async function saveLiving(m: LivingMeeting): Promise<boolean> {
+    if (!wsHandle.current?.applyLiving(m)) return false;
+    return wsHandle.current.saveLiving();
+  }
 
   return (
-    <div className="mx-auto max-w-3xl px-5">
-      {/* telex bar */}
+    <div className={`mx-auto px-5 ${living ? "max-w-[1080px]" : "max-w-3xl"}`}>
+      {/* slim ruled masthead */}
       <div className="telex-bar sticky top-0 z-10 no-print">
-        <div className="flex items-center justify-between py-2">
-          <span className="mono-label">Doorknock · Pre-Meeting Briefing Agent</span>
-          <span className="mono-label hidden sm:block">
-            Global AI Hackathon · Problem Statement 05
+        <div className="flex items-center justify-between gap-3 py-2">
+          {living ? (
+            <span className="flex items-center gap-2">
+              <DoorMark />
+              <span className="font-masthead text-xl font-semibold leading-none">Doorknock</span>
+            </span>
+          ) : (
+            <Link
+              href="/"
+              onClick={backToDesk}
+              className="flex items-center gap-2"
+              aria-label="Doorknock home"
+            >
+              <DoorMark />
+              <span className="font-masthead text-xl font-semibold leading-none">Doorknock</span>
+            </Link>
+          )}
+          {mode === "research" && !living && (
+            <span className="mono-label hidden sm:block">Meeting intelligence</span>
+          )}
+          <span className="shrink-0 font-mono text-[11px] text-[var(--color-ink-soft)]">
+            {authEnabled ? (
+              authUser ? (
+                <>
+                  <span className="hidden sm:inline">{authUser.email} · </span>
+                  <a className="underline decoration-dotted" href="/sign-out">
+                    Sign out
+                  </a>
+                </>
+              ) : (
+                <a className="underline decoration-dotted" href="/sign-in">
+                  Sign in
+                </a>
+              )
+            ) : mode === "research" ? (
+              "Guest desk"
+            ) : null}
           </span>
         </div>
       </div>
 
-      {/* masthead */}
-      <header className="pt-12 pb-8">
-        <h1 className="font-masthead text-5xl sm:text-6xl leading-[0.95] font-semibold">
-          Read the room
-          <br />
-          before you walk in.
-        </h1>
-        <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-[var(--color-ink-soft)]">
-          Tell Doorknock who you&apos;re meeting and when. A four-agent crew sweeps
-          the last 30 days of news through Tavily, drafts a one-page brief, and an
-          auditor rejects any claim that can&apos;t be traced to a fetched source —{" "}
-          <em>agents propose, code disposes.</em> Then Kane CLI opens the finished
-          brief in a real browser; if it fails, the failure goes back to the crew
-          and the brief is repaired and re-verified.
-        </p>
-        <p className="mt-4 font-mono text-xs text-[var(--color-ink-soft)]">
-          {authUser ? (
-            <>
-              Signed in as {authUser.email} ·{" "}
-              <a className="underline decoration-dotted" href="/sign-out">
-                Sign out
-              </a>
-            </>
-          ) : (
-            <a className="underline decoration-dotted" href="/sign-in">
-              Sign in to file briefs under your name
-            </a>
-          )}
-        </p>
-      </header>
+      {/* Persistent workspace mount — hidden, never unmounted, while
+          researching or living */}
+      <div hidden={mode !== "desk" || !!living}>
+        <MeetingWorkspace
+          onResearch={openResearch}
+          onLiving={(draft, dirty) => setLiving({ draft: (draft as LivingMeeting | null) ?? null, dirty })}
+          handleRef={wsHandle}
+        />
+      </div>
 
-      <hr className="doc-rule-double no-print" />
+      {living && mode === "desk" && (
+        <LivingBrief
+          initial={living.draft}
+          initialDirty={living.dirty}
+          storageLabel="this browser profile · visible to anyone using it"
+          onClose={closeLiving}
+          onSave={saveLiving}
+        />
+      )}
+
+      {mode === "research" && (<>
+
+      {phase === "form" && (
+        <header className="pt-10 pb-8">
+          <h1 className="font-masthead text-5xl sm:text-6xl leading-[0.95] font-semibold">
+            Read the room
+            <br />
+            <em className="text-[var(--color-verified)]">before you walk in.</em>
+          </h1>
+          <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-[var(--color-ink-soft)]">
+            Turn a meeting into a source-backed brief. Ask follow-up questions
+            without running the research again.
+          </p>
+          <p className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="knock !bg-[var(--color-stamp)] hover:!bg-[var(--color-ink)]"
+              onClick={() => void loadRun("sample")}
+            >
+              Explore a sample brief
+            </button>
+            <button
+              type="button"
+              className="underline decoration-dotted font-mono text-[11px] text-[var(--color-ink-soft)]"
+              onClick={backToDesk}
+            >
+              Back to meeting desk
+            </button>
+          </p>
+        </header>
+      )}
+
+      {phase !== "form" && (
+        <header className="pt-8 pb-5">
+          <p className="mono-label">
+            {phase === "running"
+              ? `Preparing · ${subject}`
+              : isSample
+                ? `Archived sample · ${shortDay(trust?.asOf ?? "2026-11-30")}`
+                : "Filed brief"}
+          </p>
+          {phase === "brief" && briefing && (
+            <h1 className="font-masthead mt-1 text-3xl font-semibold no-print">
+              {briefing.masthead}
+            </h1>
+          )}
+        </header>
+      )}
+
+      {error && (
+        <p
+          role="alert"
+          className="border-l-[3px] border-[var(--color-stamp)] pl-3 font-mono text-xs text-[var(--color-stamp)]"
+        >
+          {error}
+        </p>
+      )}
 
       {/* form */}
       {phase === "form" && (
-        <form onSubmit={knock} className="no-print pt-9 pb-16">
+        <form onSubmit={knock} className="no-print pt-2 pb-14">
           <div className="grid gap-5 sm:grid-cols-2">
+            <MeetingIntake onApply={applyDraft} />
+            <div className="sm:col-span-2">
+              <hr className="doc-rule" />
+              <p className="mono-label mt-3">Meeting details</p>
+            </div>
             <label className="sm:col-span-2">
               <span className="mono-label">Who are you meeting? — company or person</span>
               <input
@@ -295,12 +528,13 @@ export default function Page() {
                 placeholder="e.g. Meredith Whittaker · Signal Foundation"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
+                minLength={2}
                 maxLength={120}
                 required
               />
             </label>
             <label>
-              <span className="mono-label">Meeting time</span>
+              <span className="mono-label">Meeting time (your local time)</span>
               <input
                 className="field mt-2"
                 type="datetime-local"
@@ -328,16 +562,24 @@ export default function Page() {
               <textarea
                 className="field mt-2"
                 rows={2}
-                placeholder="e.g. first meeting; we&apos;re pitching payments infrastructure"
+                placeholder="e.g. first meeting; we're pitching payments infrastructure"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 maxLength={600}
               />
             </label>
           </div>
-          {error && (
-            <p className="mt-4 border-l-[3px] border-[var(--color-stamp)] pl-3 font-mono text-xs text-[var(--color-stamp)]">
-              {error}
+          {!authUser && (
+            <p className="mt-4 font-mono text-[11px] leading-relaxed text-[var(--color-ink-soft)]">
+              Guest briefs appear on the public desk. Leave out confidential details.
+              {authEnabled && (
+                <>
+                  {" "}
+                  <a className="underline decoration-dotted" href="/sign-in">
+                    Sign in to file privately
+                  </a>
+                </>
+              )}
             </p>
           )}
           <button className="knock mt-6" type="submit">
@@ -346,14 +588,12 @@ export default function Page() {
         </form>
       )}
 
-      {/* desk library — realtime over Convex when configured */}
-      {phase === "form" && (
-        <DeskLibrary userId={authUser?.id ?? null} onSelect={(id) => void loadRun(id)} />
-      )}
+      {/* desk library */}
+      {phase === "form" && <DeskLibrary realtime={realtime} onSelect={(id) => void loadRun(id)} />}
 
       {/* live run */}
       {phase === "running" && (
-        <section className="no-print pt-9 pb-16">
+        <section className="no-print pt-2 pb-16">
           <p className="mono-label mb-1">
             Run in progress <span className="caret-blink">▌</span>
           </p>
@@ -368,12 +608,20 @@ export default function Page() {
       {/* briefing */}
       {phase === "brief" && briefing && gate && (
         <>
-          <section className="no-print pt-8">
+          <section className="no-print pt-2">
             <div className="flex flex-wrap items-center gap-3">
-              <span className={`stamp ${gate.pass ? "stamp-pass" : ""}`}>
-                {gate.pass ? "Verified" : "Repaired"} · grounding{" "}
-                {(gate.score * 100).toFixed(0)}%
-              </span>
+              {mismatched ? (
+                <span className="stamp">Contents changed — receipt mismatch</span>
+              ) : (
+                <span className={`stamp ${gate.pass ? "stamp-pass" : ""}`}>
+                  {gate.pass
+                    ? "Source audit passed"
+                    : gate.verdictLine.startsWith("REPAIRED")
+                      ? "Repaired"
+                      : "Review needed"}{" "}
+                  · grounding {(gate.score * 100).toFixed(0)}%
+                </span>
+              )}
               {gatewayVerdict && (
                 <span className={`stamp ${gatewayVerdict.pass ? "stamp-pass" : ""}`}>
                   gateway · {gatewayVerdict.verdict}
@@ -383,30 +631,88 @@ export default function Page() {
                 <span className={`stamp ${kaneVerdict.status === "passed" ? "stamp-pass" : ""}`}>
                   kane · {kaneVerdict.status}
                   {kaneVerdict.policy ? ` · policy ${kaneVerdict.policy.result}` : ""}
-                  {kaneVerdict.credits ? ` · ${kaneVerdict.credits.toFixed(0)}cr` : ""}
                 </span>
               )}
               <span className="mono-label">
-                {sources.length} sources · {searchEvents.length} Tavily queries · 30-day window
+                {sources.length} sources
+                {searchEvents.length > 0 ? ` · ${searchEvents.length} sweep queries` : ""}
               </span>
-              <div className="ml-auto flex gap-3">
-                {runId && (
+              <div className="ml-auto flex flex-wrap gap-3">
+                {runId && canVerify && (
                   <button
                     className="knock !py-2 !px-4 !text-[11px]"
                     onClick={() => void verifyWithKane(runId)}
                     disabled={verifying}
                   >
-                    {verifying ? "Kane is watching…" : kaneVerdict ? "Re-verify with Kane" : "Verify with Kane"}
+                    {verifying ? "Kane is watching…" : kaneVerdict ? "Re-verify" : "Verify in a browser"}
                   </button>
                 )}
                 <button className="knock !py-2 !px-4 !text-[11px]" onClick={() => window.print()}>
                   Print brief
                 </button>
-                <button className="knock !py-2 !px-4 !text-[11px]" onClick={() => setPhase("form")}>
-                  Another knock
+                {!mismatched && (
+                  <button
+                    className="knock !py-2 !px-4 !text-[11px]"
+                    onClick={() => setImportConfirm(true)}
+                  >
+                    Use in meeting
+                  </button>
+                )}
+                <button className="knock !py-2 !px-4 !text-[11px]" onClick={backToDesk}>
+                  Back to meeting desk
                 </button>
               </div>
             </div>
+
+            {importConfirm && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 border border-[var(--color-rule)] px-4 py-3">
+                <p className="font-mono text-[11px] text-[var(--color-ink-soft)]">
+                  Add retained, cited developments to a meeting draft as
+                  review-needed evidence? A new draft also picks up the
+                  brief&rsquo;s open questions and its suggested living-brief
+                  layout. Imported material is saved in this
+                  browser profile only — visible to anyone using this profile,
+                  not scoped to your account. Your workspace notes are never touched.
+                </p>
+                <button className="knock !py-2 !px-4 !text-[11px]" onClick={useInMeeting}>
+                  Add to meeting
+                </button>
+                <button
+                  className="underline decoration-dotted font-mono text-[11px] text-[var(--color-ink-soft)]"
+                  onClick={() => setImportConfirm(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            {trust && (
+              <div className="mt-4 border border-[var(--color-rule)] px-4 py-3">
+                <p className="font-mono text-[11px] text-[var(--color-ink-soft)]">
+                  {trust.citedSourceCount}/{trust.sourceCount} sealed sources cited
+                  {trust.uncertainCount > 0 ? ` · ${trust.uncertainCount} uncertain` : " · none uncertain"}
+                  {` · receipt ${trust.receiptStatus}`}
+                </p>
+                <details className="mt-1">
+                  <summary className="mono-label cursor-pointer">Evidence check</summary>
+                  <div className="mt-2 font-mono text-[11px] leading-relaxed text-[var(--color-ink-soft)]">
+                    <p>
+                      as of {trust.asOf} · audit {trust.auditPass ? "passed" : "failed"} (
+                      {trust.verdict}) · {trust.findingCount} finding(s) · recheck by{" "}
+                      {trust.recheckBy ?? "n/a"}
+                    </p>
+                    <p>
+                      freshness — fresh {trust.freshnessBands.fresh} · aging{" "}
+                      {trust.freshnessBands.aging} · stale {trust.freshnessBands.stale} · undated{" "}
+                      {trust.freshnessBands.undated}
+                    </p>
+                    {trust.warnings.map((w, i) => (
+                      <p key={i} className="text-[var(--color-stamp)]">⚠ {w}</p>
+                    ))}
+                  </div>
+                </details>
+              </div>
+            )}
 
             {(verifying || verifyEvents.length > 0) && (
               <div className="no-print mt-4 border border-[var(--color-rule)] px-4 py-3">
@@ -444,6 +750,15 @@ export default function Page() {
             )}
           </section>
 
+          {mismatched && (
+            <p className="mt-4 border-l-[3px] border-[var(--color-stamp)] pl-3 font-mono text-xs text-[var(--color-stamp)]">
+              ⚠ Contents changed since this brief was filed — the run receipt no longer matches the stored
+              document. Treat the text below as unverified.
+            </p>
+          )}
+
+          {runId && <AskBrief key={runId} runId={runId} />}
+
           <BriefDoc
             briefing={briefing}
             uncertain={uncertain}
@@ -453,41 +768,46 @@ export default function Page() {
             receipt={receipt}
             kane={kaneVerdict}
             kaneTestUrl={kaneTestUrl}
+            asOf={trust?.asOf ?? null}
+            archived={isSample}
           />
 
           <section className="no-print pb-16">
-            <details className="mt-6">
-              <summary className="mono-label cursor-pointer">
-                Research trail — {searchEvents.length} Tavily queries, {sources.length} sources
-              </summary>
-              <div className="mt-3">
-                {searchEvents.map((ev, i) => (
-                  <div key={i} className="tavily-chip mb-2">
-                    [{ev.topic === "news" ? `news ≤${ev.days}d` : "background"}] {ev.query} · {ev.hits} hits
-                  </div>
-                ))}
-                <ol className="mt-3 list-decimal pl-5 text-[13px]">
-                  {sources.map((u) => (
-                    <li key={u} className="mb-1">
-                      <a className="underline decoration-dotted" href={u} target="_blank" rel="noreferrer">
-                        {u}
-                      </a>
-                    </li>
+            {searchEvents.length > 0 && (
+              <details className="mt-6">
+                <summary className="mono-label cursor-pointer">
+                  Research trail — {searchEvents.length} queries, {sources.length} sources
+                </summary>
+                <div className="mt-3">
+                  {searchEvents.map((ev, i) => (
+                    <div key={i} className="tavily-chip mb-2">
+                      [{ev.topic === "news" ? `news ≤${ev.days}d` : "background"}] {ev.query} · {ev.hits} hits
+                    </div>
                   ))}
-                </ol>
-              </div>
-            </details>
+                </div>
+              </details>
+            )}
           </section>
         </>
       )}
 
-      <footer className="no-print border-t border-[var(--color-rule)] py-6">
-        <p className="mono-label">
-          Crew: Scout → Clerk → Scribe → Auditor · models via Bifrost · research via Tavily ·
-          Kane CLI watches the rendered brief in a real browser
-        </p>
+      <footer className="no-print border-t border-[var(--color-rule)] py-5">
+        <p className="mono-label">Doorknock — meeting intelligence · source-traced or not at all</p>
       </footer>
+      </>)}
     </div>
+  );
+}
+
+/** Small inline door + knob mark for the masthead. */
+function DoorMark() {
+  return (
+    <svg width="17" height="22" viewBox="0 0 17 22" aria-hidden="true">
+      <rect x="1" y="1.5" width="15" height="19" fill="none" stroke="var(--color-ink)" strokeWidth="1.6" />
+      <rect x="4" y="4.5" width="9" height="5.5" fill="none" stroke="var(--color-ink)" strokeWidth="1" />
+      <rect x="4" y="12" width="9" height="5.5" fill="none" stroke="var(--color-ink)" strokeWidth="1" />
+      <circle cx="12.4" cy="11" r="1.4" fill="var(--color-stamp)" />
+    </svg>
   );
 }
 
@@ -508,7 +828,7 @@ function FeedRow({ ev }: { ev: RunEvent }) {
       <div className="feed-row">
         <span className="agent-tag">SCOUT</span>
         <span className="tavily-chip">
-          [tavily · {ev.topic === "news" ? `news ≤${ev.days}d` : "background"}] {ev.query} → {ev.hits} hits
+          [{ev.topic === "news" ? `news ≤${ev.days}d` : "background"}] {ev.query} → {ev.hits} hits
         </span>
       </div>
     );
@@ -528,7 +848,7 @@ function FeedRow({ ev }: { ev: RunEvent }) {
       <div className="feed-row">
         <span className="agent-tag">GATEWAY</span>
         <span className={`font-mono text-xs ${ev.verdict.pass ? "text-[var(--color-verified)]" : "text-[var(--color-stamp)]"}`}>
-          bifrost grounding-gate — {ev.verdict.verdict}
+          grounding gate — {ev.verdict.verdict}
           {ev.verdict.reason ? ` — ${ev.verdict.reason}` : ""}
         </span>
       </div>
@@ -619,83 +939,37 @@ function DeskLibraryRows({
   );
 }
 
-function summarizeConvexDocs(
-  docs: {
-    runId: string;
-    request: { subject: string; meetingAt: string; kind: string };
-    briefing: { headline: string };
-    gate: { score: number; pass: boolean };
-    freshness?: { recheckBy?: string }[] | null;
-    userId?: string;
-    createdAt: number;
-  }[],
-): RunSummary[] {
-  return docs
-    .map((d) => ({
-      id: d.runId,
-      subject: d.request.subject,
-      meetingAt: d.request.meetingAt,
-      kind: d.request.kind,
-      headline: d.briefing.headline,
-      score: d.gate.score,
-      pass: d.gate.pass,
-      createdAt: d.createdAt,
-      recheckBy: (d.freshness ?? [])
-        .map((f) => f.recheckBy)
-        .filter((x): x is string => !!x)
-        .sort()[0],
-      userId: d.userId,
-    }))
-    .sort((a, b) => {
-      const ta = new Date(a.meetingAt).getTime();
-      const tb = new Date(b.meetingAt).getTime();
-      const na = Number.isNaN(ta) ? Number.POSITIVE_INFINITY : ta;
-      const nb = Number.isNaN(tb) ? Number.POSITIVE_INFINITY : tb;
-      return na - nb || b.createdAt - a.createdAt;
-    });
-}
-
-/** Signed-in users see their own briefs plus anonymous/legacy runs;
- *  signed-out visitors see the full desk library (unchanged demo flow). */
-function filterForUser(runs: RunSummary[], userId: string | null): RunSummary[] {
-  if (!userId) return runs;
-  return runs.filter((r) => !r.userId || r.userId === userId);
-}
-
+/** deskRevision is a public invalidation feed (runIds of anonymous
+ *  briefs only); every change re-keys the fetch path below, which loads
+ *  server-filtered summaries from /api/runs. */
 function DeskLibraryLive({
-  userId,
   onSelect,
 }: {
-  userId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const docs = useQuery(api.runs.listRuns, {});
+  const docs = useQuery(api.runs.deskRevision, {});
   if (!docs) return null;
-  return <DeskLibraryRows runs={filterForUser(summarizeConvexDocs(docs), userId)} onSelect={onSelect} />;
+  return <DeskLibraryFetch key={docs.join(",")} onSelect={onSelect} />;
 }
 
 function DeskLibraryConvex({
   convexUrl,
-  userId,
   onSelect,
 }: {
   convexUrl: string;
-  userId: string | null;
   onSelect: (id: string) => void;
 }) {
   const client = useMemo(() => new ConvexReactClient(convexUrl), [convexUrl]);
   return (
     <ConvexProvider client={client}>
-      <DeskLibraryLive userId={userId} onSelect={onSelect} />
+      <DeskLibraryLive onSelect={onSelect} />
     </ConvexProvider>
   );
 }
 
 function DeskLibraryFetch({
-  userId,
   onSelect,
 }: {
-  userId: string | null;
   onSelect: (id: string) => void;
 }) {
   const [runs, setRuns] = useState<RunSummary[]>([]);
@@ -707,21 +981,21 @@ function DeskLibraryFetch({
       })
       .catch(() => {});
   }, []);
-  return <DeskLibraryRows runs={filterForUser(runs, userId)} onSelect={onSelect} />;
+  return <DeskLibraryRows runs={runs} onSelect={onSelect} />;
 }
 
-/** Realtime over Convex when a deployment URL is configured at build
- *  time; plain /api/runs fetch otherwise (local dev without Convex). */
+/** Realtime over Convex only when the server says the keyed store is live;
+ *  plain /api/runs fetch otherwise. Never blocks the sample path. */
 function DeskLibrary({
-  userId,
+  realtime,
   onSelect,
 }: {
-  userId: string | null;
+  realtime: boolean;
   onSelect: (id: string) => void;
 }) {
   const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
-  if (convexUrl) return <DeskLibraryConvex convexUrl={convexUrl} userId={userId} onSelect={onSelect} />;
-  return <DeskLibraryFetch userId={userId} onSelect={onSelect} />;
+  if (realtime && convexUrl) return <DeskLibraryConvex convexUrl={convexUrl} onSelect={onSelect} />;
+  return <DeskLibraryFetch onSelect={onSelect} />;
 }
 
 function BriefDoc({
@@ -733,6 +1007,8 @@ function BriefDoc({
   receipt,
   kane,
   kaneTestUrl,
+  asOf,
+  archived,
 }: {
   briefing: Briefing;
   uncertain: Development[];
@@ -742,16 +1018,19 @@ function BriefDoc({
   receipt: string | null;
   kane: KaneVerdict | null;
   kaneTestUrl: string | null;
+  /** The run's own "as of" date — recency text is measured from it, never
+   *  from today, so an archived brief can't masquerade as fresh. */
+  asOf: string | null;
+  archived: boolean;
 }) {
-  const now = new Date().toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  const asOfDate = asOf ?? new Date().toISOString().slice(0, 10);
+  const stamped = archived
+    ? `Archived sample · ${shortDay(asOfDate)}`
+    : longDay(asOfDate);
   const metaByUrl = new Map(sourceMeta.map((m) => [m.url.trim().toLowerCase(), m]));
   const recencyOf = (url: string): string | null => {
     const m = metaByUrl.get(url.trim().toLowerCase());
-    return m ? recencyLabel(m.published) : null;
+    return m ? recencyLabel(m.published, asOfDate) : null;
   };
   const devRecency = (d: Development): string | null => {
     for (const u of d.sourceUrls) {
@@ -769,15 +1048,21 @@ function BriefDoc({
   const talkTrack = briefing.talkTrack ?? briefing.discussionPoints.slice(0, 3);
   return (
     <article className="brief-doc mt-6 mb-6 px-7 sm:px-10 py-9">
-      <div className="flex justify-between items-baseline">
+      <div className="flex flex-wrap justify-between items-baseline gap-2">
         <span className="mono-label">{briefing.masthead}</span>
-        <span className="mono-label">{now}</span>
+        <span className="mono-label">{stamped}</span>
       </div>
       <hr className="doc-rule-double mt-3 mb-5" />
       <nav className="no-print mb-5 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--color-ink-soft)]">
+        <a className="underline decoration-dotted" href="#ask">Ask</a>
         <a className="underline decoration-dotted" href="#tldr">60-sec</a>
         <a className="underline decoration-dotted" href="#developments">Developments</a>
         <a className="underline decoration-dotted" href="#talk">Talk track</a>
+        <a className="underline decoration-dotted" href="#discussion">Discussion</a>
+        <a className="underline decoration-dotted" href="#questions">Questions</a>
+        {uncertain.length > 0 && (
+          <a className="underline decoration-dotted" href="#uncertain">Uncertain</a>
+        )}
         <a className="underline decoration-dotted" href="#sources">Sources</a>
       </nav>
       <h2>{briefing.headline}</h2>
@@ -789,13 +1074,14 @@ function BriefDoc({
       </div>
 
       <hr className="doc-rule my-6" />
-      <span id="developments" className="mono-label scroll-mt-24">Key developments — last 30 days</span>
+      <span id="developments" className="mono-label scroll-mt-24">Key developments — 30 days to {shortDay(asOfDate)}</span>
       <div className="mt-3 grid gap-3">
         {briefing.keyDevelopments.map((d, i) => {
           const recency = devFreshnessLabel(d);
           return (
             <div key={i} className="dev-card">
               <p className="!text-[14.5px] font-semibold">
+                <span className="mr-1.5 font-mono text-[12px] text-[var(--color-ink-soft)]">{i + 1}.</span>
                 {d.headline}
                 {recency && (
                   <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-ink-soft)]">
@@ -823,7 +1109,7 @@ function BriefDoc({
       {uncertain.length > 0 && (
         <>
           <hr className="doc-rule my-6" />
-          <span className="mono-label" style={{ color: "var(--color-uncertain)" }}>
+          <span id="uncertain" className="mono-label scroll-mt-24" style={{ color: "var(--color-uncertain)" }}>
             Uncertain — treat with caution (could not be source-traced)
           </span>
           <div className="mt-3 grid gap-3">
@@ -848,7 +1134,7 @@ function BriefDoc({
       <hr className="doc-rule my-6" />
       <div className="grid gap-6 sm:grid-cols-2">
         <div>
-          <span className="mono-label">Discussion points</span>
+          <span id="discussion" className="mono-label scroll-mt-24">Discussion points</span>
           <ul className="mt-2 list-disc pl-4 text-[14px] leading-relaxed">
             {briefing.discussionPoints.map((p, i) => (
               <li key={i} className="mb-1.5">{p}</li>
@@ -856,7 +1142,7 @@ function BriefDoc({
           </ul>
         </div>
         <div>
-          <span className="mono-label">Open questions</span>
+          <span id="questions" className="mono-label scroll-mt-24">Open questions</span>
           <ul className="mt-2 list-disc pl-4 text-[14px] leading-relaxed">
             {briefing.openQuestions.map((q, i) => (
               <li key={i} className="mb-1.5">{q}</li>
@@ -884,38 +1170,61 @@ function BriefDoc({
       <span id="sources" className="mono-label scroll-mt-24">Sources ({sources.length})</span>
       <ol className="mt-2 list-decimal pl-5 font-mono text-[10.5px] leading-relaxed text-[var(--color-ink-soft)]">
         {sources.map((u) => (
-          <li key={u} className="mb-0.5">
+          <li key={u} className="mb-0.5 break-words">
             {hostOf(u)}
             {recencyOf(u) && <span> · {recencyOf(u)}</span>}
             {metaByUrl.get(u.trim().toLowerCase())?.title && (
               <span> — {metaByUrl.get(u.trim().toLowerCase())?.title}</span>
             )}
-            {" — "}<a href={u} className="underline decoration-dotted" target="_blank" rel="noreferrer">{u}</a>
+            {" — "}<a href={u} className="underline decoration-dotted break-all" target="_blank" rel="noreferrer">{u}</a>
           </li>
         ))}
       </ol>
       {receipt && (
         <p className="mono-label mt-4 break-all">
-          run receipt sha256:{receipt.slice(0, 16)}… — tamper-evident hash of brief + sealed sources
+          run receipt sha256:{receipt.slice(0, 16)}… — tamper-evident hash; a seal, not a proof of truth
         </p>
       )}
     </article>
   );
 }
 
-/** "2026-11-20" / ISO -> "3d ago"; today/yesterday named; unparseable -> null. */
-function recencyLabel(published?: string): string | null {
+/** "2026-11-20" / ISO -> "3d ago", measured from the run's as-of day. */
+function recencyLabel(published: string | undefined, asOf: string): string | null {
   if (!published) return null;
   const t = new Date(published).getTime();
-  if (Number.isNaN(t)) return null;
-  const days = Math.max(0, Math.round((Date.now() - t) / 86400000));
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 30) return `${days}d ago`;
+  const base = new Date(asOf).getTime();
+  if (Number.isNaN(t) || Number.isNaN(base)) return null;
+  const days = Math.max(0, Math.round((base - t) / 86400000));
+  if (days <= 0) return "as of the brief date";
+  if (days === 1) return "day before";
+  if (days < 30) return `${days}d before filing`;
   return new Date(published).toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
     year: "numeric",
+  });
+}
+
+function shortDay(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function longDay(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
   });
 }
 

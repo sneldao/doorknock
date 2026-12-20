@@ -1,8 +1,16 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { env, internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
 // Finished briefing runs — the Convex replacement for the old in-memory
 // store (src/lib/runs.ts). All reads go through indexes; no table scans.
+
+// Run documents are private product data: every mutation/query requires the
+// server-only run key shared with the Next backend (DOORKNOCK_RUN_KEY on
+// both sides). The public surface is deskRevision() below — ids only.
+function requireServer(key: string) {
+  const expected = env.DOORKNOCK_RUN_KEY?.trim();
+  if (!expected || key !== expected) throw new Error("Run store access denied");
+}
 
 const CONVEX_DOC = v.object({
   runId: v.string(),
@@ -23,9 +31,10 @@ const CONVEX_DOC = v.object({
 
 /** Upsert a finished run by its public runId (the `?run=` id in URLs). */
 export const saveRun = mutation({
-  args: { doc: CONVEX_DOC },
+  args: { doc: CONVEX_DOC, serverKey: v.string() },
   returns: v.string(),
   handler: async (ctx, args) => {
+    requireServer(args.serverKey);
     const existing = await ctx.db
       .query("briefs")
       .withIndex("by_runId", (q) => q.eq("runId", args.doc.runId))
@@ -41,9 +50,10 @@ export const saveRun = mutation({
 
 /** One run by public runId, or null. Index-backed, never a scan. */
 export const getRun = query({
-  args: { runId: v.string() },
+  args: { runId: v.string(), serverKey: v.string() },
   returns: v.union(CONVEX_DOC, v.null()),
   handler: async (ctx, args) => {
+    requireServer(args.serverKey);
     const doc = await ctx.db
       .query("briefs")
       .withIndex("by_runId", (q) => q.eq("runId", args.runId))
@@ -58,9 +68,10 @@ export const getRun = query({
 
 /** Recent runs for the desk library (bounded — caller sorts/maps). */
 export const listRuns = query({
-  args: {},
+  args: { serverKey: v.string() },
   returns: v.array(CONVEX_DOC),
-  handler: async (ctx) => {
+  handler: async (ctx, args) => {
+    requireServer(args.serverKey);
     const docs = await ctx.db
       .query("briefs")
       .withIndex("by_createdAt")
@@ -72,6 +83,18 @@ export const listRuns = query({
       delete rest._creationTime;
       return rest as (typeof docs)[number];
     });
+  },
+});
+
+/** Public invalidation feed: runIds of anonymous (guest) briefs only.
+ *  Clients use it to re-fetch the server-filtered list — no documents,
+ *  notes or owner ids ever leave this boundary. */
+export const deskRevision = query({
+  args: {},
+  returns: v.array(v.string()),
+  handler: async (ctx) => {
+    const docs = await ctx.db.query("briefs").withIndex("by_createdAt").order("desc").take(100);
+    return docs.filter((doc) => !doc.userId).map((doc) => doc.runId);
   },
 });
 

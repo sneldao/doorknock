@@ -43,14 +43,16 @@ export interface RunSummary {
 }
 
 export function newRunId(): string {
-  return `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `run-${crypto.randomUUID()}`;
 }
 
 // ── In-memory fallback ──────────────────────────────────────────────────────
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_RUNS = 24;
-const memRuns = new Map<string, StoredRun>();
+// globalThis so every Next route bundle shares one fallback store.
+const memory = globalThis as typeof globalThis & { doorknockRuns?: Map<string, StoredRun> };
+const memRuns = (memory.doorknockRuns ??= new Map<string, StoredRun>());
 
 function memSave(run: StoredRun): void {
   memRuns.set(run.id, run);
@@ -113,13 +115,24 @@ export async function saveRun(run: StoredRun): Promise<void> {
     memSave(run);
     return;
   }
-  await client.mutation(api.runs.saveRun, { doc: toConvexDoc(run) });
+  // Convex validation errors echo call args — never let the serverKey (or
+  // document contents) leak into a thrown error.
+  try {
+    await client.mutation(api.runs.saveRun, { serverKey: runStoreKey(), doc: toConvexDoc(run) });
+  } catch {
+    throw new Error("Brief storage is unavailable.");
+  }
 }
 
 export async function getRun(id: string): Promise<StoredRun | null> {
   const client = convexClient();
   if (!client) return memGet(id);
-  const doc = await client.query(api.runs.getRun, { runId: id });
+  let doc: unknown;
+  try {
+    doc = await client.query(api.runs.getRun, { serverKey: runStoreKey(), runId: id });
+  } catch {
+    throw new Error("Brief storage is unavailable.");
+  }
   return doc ? fromConvexDoc(doc as ConvexDoc) : null;
 }
 
@@ -167,10 +180,33 @@ export async function reserveBriefSlot(
   }
 }
 
+/** True when no Convex deployment is configured (pure in-memory mode) or
+ *  the server key gating it is set. A Convex URL without the key must fail
+ *  closed — the deployment would reject every call anyway, and clients
+ *  must never see a half-configured store. */
+export function runStoreConfigured(): boolean {
+  const convex = process.env.CONVEX_URL?.trim() || process.env.NEXT_PUBLIC_CONVEX_URL?.trim();
+  return !convex || !!process.env.DOORKNOCK_RUN_KEY?.trim();
+}
+
+// Server-only key gating the Convex run store — must match
+// DOORKNOCK_RUN_KEY configured on the Convex deployment. Never exposed to
+// clients; a missing key fails closed rather than opening the store.
+function runStoreKey(): string {
+  const key = process.env.DOORKNOCK_RUN_KEY?.trim();
+  if (!key) throw new Error("Run store access denied");
+  return key;
+}
+
 /** Finished runs, upcoming meetings first — the desk library. */
 export async function listRuns(): Promise<RunSummary[]> {
   const client = convexClient();
   if (!client) return summarize(memList());
-  const docs = await client.query(api.runs.listRuns, {});
+  let docs: unknown;
+  try {
+    docs = await client.query(api.runs.listRuns, { serverKey: runStoreKey() });
+  } catch {
+    throw new Error("Brief storage is unavailable.");
+  }
   return summarize((docs as ConvexDoc[]).map(fromConvexDoc));
 }

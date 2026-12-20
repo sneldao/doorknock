@@ -13,7 +13,7 @@ export type MeetingKind = z.infer<typeof MeetingKind>;
 
 export const BriefRequestSchema = z.object({
   subject: z.string().trim().min(2).max(120),
-  meetingAt: z.string().trim().min(4), // ISO-ish, sent as-is to the model
+  meetingAt: z.string().trim().min(4).max(120), // ISO-ish, sent as-is to the model
   kind: MeetingKind.default("general"),
   notes: z.string().trim().max(600).optional().default(""),
 });
@@ -83,6 +83,18 @@ export const BriefingSchema = z.object({
   tldr: z.string().trim().min(20).max(500).optional(),
   // What to actually say first: 2-5 short spoken lines for the door.
   talkTrack: z.array(z.string().trim().min(10).max(280)).min(2).max(5).optional(),
+  // Advisory layout from the same research pass; content stays in audited fields.
+  livingLayout: z.array(z.enum(["EvidenceRail", "SourceLens", "QuestionDeck", "AgendaPreview"])).max(4).optional().catch(undefined),
+  // Advisory comparison plan from the same research pass — indexes only.
+  tablePlan: z
+    .object({
+      left: z.number().int().min(0).max(5),
+      right: z.number().int().min(0).max(5),
+      question: z.number().int().min(0).max(5),
+      tool: z.enum(["scope", "budget", "blocker"]),
+    })
+    .optional()
+    .catch(undefined),
 });
 export type Briefing = z.infer<typeof BriefingSchema>;
 
@@ -179,6 +191,11 @@ export type RunEvent =
       runId?: string;
       /** Server wants the client to auto-start Kane verification. */
       autoVerify?: boolean;
+      /** Kane is usable for this run (never for private briefs — Kane has
+       *  no owner login). */
+      canVerify?: boolean;
+      /** Trust snapshot computed over the sealed run. */
+      trust?: ReturnType<typeof import("./brief-answers").trustSummary>;
       briefing: Briefing;
       uncertain: Development[];
       gate: GateVerdict;

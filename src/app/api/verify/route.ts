@@ -5,7 +5,8 @@ import { briefVerificationObjective, kaneAvailable, kaneEnabled, kaneVerify } fr
 import { freshnessForBriefing } from "@/lib/freshness";
 import { runReceipt } from "@/lib/receipt";
 import { captureServerError } from "@/lib/sentry-capture";
-import { getRun, newRunId, saveRun, type StoredRun } from "@/lib/runs";
+import { readableRun } from "@/lib/run-access";
+import { newRunId, runStoreConfigured, saveRun, type StoredRun } from "@/lib/runs";
 import { transcriptUrls } from "@/lib/tavily";
 import {
   BriefingSchema,
@@ -94,9 +95,23 @@ export async function POST(req: Request): Promise<Response> {
   } catch {
     return Response.json({ error: "invalid JSON body" }, { status: 400 });
   }
-  const run = body.runId ? await getRun(body.runId) : null;
+  if (!body || typeof body.runId !== "string" || !body.runId) {
+    return Response.json({ error: "invalid JSON body" }, { status: 400 });
+  }
+  if (!runStoreConfigured()) {
+    return Response.json(
+      { error: "Brief storage is not configured. Set DOORKNOCK_RUN_KEY on the app and Convex." },
+      { status: 503 },
+    );
+  }
+  const run = await readableRun(body.runId);
   if (!run) {
     return Response.json({ error: "run not found or expired" }, { status: 404 });
+  }
+  // Kane runs unauthenticated in a real browser — it cannot open a private
+  // brief, so refuse before any verification activity, owner included.
+  if (run.userId) {
+    return Response.json({ error: "private briefs cannot be verified" }, { status: 403 });
   }
   if (!kaneEnabled() || !(await kaneAvailable())) {
     return Response.json(

@@ -1,10 +1,12 @@
-import { withAuth } from "@workos-inc/authkit-nextjs";
+import { trustSummary } from "@/lib/brief-answers";
 import { runBriefing, type RunResult } from "@/lib/crew";
 import { kaneAvailable, kaneEnabled } from "@/lib/kane";
 import { llmEnabled } from "@/lib/llm";
 import { captureServerError } from "@/lib/sentry-capture";
-import { newRunId, reserveBriefSlot, saveRun } from "@/lib/runs";
+import { currentUserId } from "@/lib/run-access";
+import { newRunId, reserveBriefSlot, runStoreConfigured, saveRun } from "@/lib/runs";
 import { tavilyEnabled } from "@/lib/tavily";
+import { BriefRequestSchema } from "@/lib/types";
 
 // POST /api/brief — start a briefing run, stream the crew's events as SSE,
 // finish with `done` (or `error`).
@@ -21,6 +23,36 @@ export async function POST(req: Request): Promise<Response> {
     body = await req.json();
   } catch {
     return Response.json({ error: "invalid JSON body" }, { status: 400 });
+  }
+
+  const parsed = BriefRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return Response.json({ error: "invalid brief request" }, { status: 400 });
+  }
+
+  // Resolve the session before streaming: a signed-in brief is private, so
+  // an auth failure must fail closed (503), never become a guest write.
+  let userId: string | undefined;
+  try {
+    userId = await currentUserId();
+  } catch {
+    return Response.json({ error: "authentication unavailable" }, { status: 503 });
+  }
+  // An owner who lost their session must not silently file a public brief.
+  if (
+    body &&
+    typeof body === "object" &&
+    "requireSignIn" in body &&
+    (body as { requireSignIn?: unknown }).requireSignIn === true &&
+    !userId
+  ) {
+    return Response.json({ error: "sign in to file a private brief" }, { status: 401 });
+  }
+  if (!runStoreConfigured()) {
+    return Response.json(
+      { error: "Brief storage is not configured. Set DOORKNOCK_RUN_KEY on the app and Convex." },
+      { status: 503 },
+    );
   }
 
   if (!llmEnabled()) {
@@ -52,10 +84,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const encoder = new TextEncoder();
   inFlight++;
-  const autoVerify =
-    kaneEnabled() &&
-    process.env.KANE_AUTO_VERIFY !== "off" &&
-    (await kaneAvailable());
+  // Kane can't log in as the owner, so private briefs are never verifiable.
+  const canVerify = !userId && kaneEnabled() && (await kaneAvailable());
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -80,7 +110,7 @@ export async function POST(req: Request): Promise<Response> {
       const getCaptured = (): RunResult | null => captured;
       try {
         await runBriefing(
-          body,
+          parsed.data,
           emit,
           (r) => {
             captured = r;
@@ -99,19 +129,15 @@ export async function POST(req: Request): Promise<Response> {
             for (const d of result.briefing.keyDevelopments) d.sourceUrls = [];
           }
           const runId = newRunId();
-          // Optional auth: signed-in runs carry the WorkOS user id;
-          // anonymous runs are unchanged (no userId field stored).
-          let userId: string | undefined;
-          if (process.env.WORKOS_CLIENT_ID) {
-            try {
-              const { user } = await withAuth();
-              userId = user?.id;
-            } catch {
-              userId = undefined;
-            }
-          }
+          // userId resolved before the stream — undefined means anonymous.
           await saveRun({ id: runId, ...result, userId, createdAt: Date.now() });
-          send("done", { ...donePayload, runId, autoVerify });
+          send("done", {
+            ...donePayload,
+            runId,
+            autoVerify: canVerify && process.env.KANE_AUTO_VERIFY !== "off",
+            canVerify,
+            trust: trustSummary(result),
+          });
         }
       } catch (err) {
         await captureServerError(err, { route: "api/brief" });
