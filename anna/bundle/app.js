@@ -16,7 +16,7 @@ import { citedUrls, briefAsText, briefAsTalkTrack } from "./copy.js";
 import { consistencyScrub } from "./gate.js";
 import { mountWorkspace } from "./workspace.js";
 import { annaMeetingStore } from "./meeting-store.js";
-import { estimateResearch, preferredPricing } from "./research-cost.js";
+import { estimateResearch, estimatePricing } from "./research-cost.js";
 
 const SDK_URL = "/static/anna-apps/_sdk/latest/index.js";
 // Localhost test hook: the fake host sets __DOORKNOCK_BOOT_WATCHDOG_MS via
@@ -536,13 +536,18 @@ function showResearchConfirm(req, resume) {
     els.btnResearchCancel.focus(); // default focus is Cancel — never confirm
     (async () => {
       let est = null;
+      let basis = null;
       try {
         const catalog = unwrap(await withTimeout(
           anna.llm.catalog({ serviceType: "text" }),
           8000,
           "reading model prices",
         ));
-        est = estimateResearch(preferredPricing(catalog), resume);
+        const picked = estimatePricing(catalog);
+        if (picked) {
+          est = estimateResearch(picked.pricing, resume);
+          basis = picked.basis;
+        }
       } catch { /* pricing stays unavailable */ }
       if (!alive) return; // cancelled while the catalog was in flight
       if (!est) {
@@ -554,7 +559,9 @@ function showResearchConfirm(req, resume) {
       row("Model calls", resume ? "drafts only — no re-search" : "plan + up to 2 drafts + 1 longer retry");
       row("Tokens (high-usage scenario)", `${est.inputTokens.toLocaleString()} in / ${est.outputTokens.toLocaleString()} out`);
       row("Estimate", `≈ ${est.cu} CU`);
-      els.rcNote.textContent = est.disclaimer;
+      els.rcNote.textContent = basis === "worst-case"
+        ? "Your selected model is outside Anna's hosted catalog, so this is priced at the most expensive hosted model's rates — an upper bound. If you run your own key, model tokens cost you 0 CU here and only the managed searches apply. " + est.disclaimer
+        : est.disclaimer;
       els.btnResearchConfirm.hidden = false;
       els.btnResearchConfirm.disabled = false;
     })();

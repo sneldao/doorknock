@@ -12,7 +12,7 @@ import {
   MEETING_KINDS,
 } from "../bundle/meeting.js";
 import { annaMeetingStore, browserMeetingStore } from "../bundle/meeting-store.js";
-import { estimateResearch, preferredPricing } from "../bundle/research-cost.js";
+import { estimateResearch, preferredPricing, worstCasePricing, estimatePricing } from "../bundle/research-cost.js";
 
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
@@ -381,4 +381,43 @@ test("estimateResearch: unknown or malformed pricing fails closed", () => {
   assert.equal(estimateResearch({ unit: "per_million_tokens", inputCU: -1, outputCU: 2 }, false), null);
   assert.equal(estimateResearch({ unit: "flat", inputCU: 1, outputCU: 1 }, false), null);
   assert.equal(estimateResearch({ unit: "per_million_tokens", inputCU: Infinity, outputCU: 1 }, false), null);
+});
+
+test("worstCasePricing composes the highest rates across the catalog", () => {
+  const catalog = { models: [
+    { pricing: { unit: "per_million_tokens", inputCU: 1, outputCU: 5 } },
+    { pricing: { unit: "per_million_tokens", inputCU: 12, outputCU: 2 } },
+    { pricing: { unit: "flat", inputCU: 99, outputCU: 99 } }, // invalid — ignored
+    { pricing: null },
+  ] };
+  const worst = worstCasePricing(catalog);
+  assert.equal(worst.inputCU, 12);
+  assert.equal(worst.outputCU, 5);
+  assert.equal(worstCasePricing({ models: [] }), null);
+  assert.equal(worstCasePricing({ models: [{ pricing: {} }] }), null);
+  assert.equal(worstCasePricing(null), null);
+});
+
+test("estimatePricing falls back to worst-case when no model is user-preferred", () => {
+  // the BYOK case observed on the live host: catalog fully priced but no
+  // entry flagged isUserPreferred — the user's model sits outside the catalog
+  const byokCatalog = { models: [
+    { isUserPreferred: false, pricing: { unit: "per_million_tokens", inputCU: 1, outputCU: 1 } },
+    { isUserPreferred: false, pricing: { unit: "per_million_tokens", inputCU: 12, outputCU: 60 } },
+  ] };
+  const picked = estimatePricing(byokCatalog);
+  assert.equal(picked.basis, "worst-case");
+  assert.equal(picked.pricing.inputCU, 12);
+  assert.equal(picked.pricing.outputCU, 60);
+  // preferred still wins when present
+  const withPreferred = { models: [
+    { isUserPreferred: true, pricing: { unit: "per_million_tokens", inputCU: 2, outputCU: 8 } },
+    { isUserPreferred: false, pricing: { unit: "per_million_tokens", inputCU: 12, outputCU: 60 } },
+  ] };
+  const pref = estimatePricing(withPreferred);
+  assert.equal(pref.basis, "preferred");
+  assert.equal(pref.pricing.inputCU, 2);
+  // nothing priced → null (fails closed)
+  assert.equal(estimatePricing({ models: [{ pricing: {} }] }), null);
+  assert.equal(estimatePricing(null), null);
 });

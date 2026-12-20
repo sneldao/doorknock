@@ -37,6 +37,35 @@ export function preferredPricing(catalog) {
   return validPricing(model?.pricing);
 }
 
+/** Conservative composite pricing: the highest input and output rates
+ *  across every validly-priced catalog entry. Never underestimates any
+ *  single model's rates; used when the user's selected model is outside
+ *  the hosted catalog (BYOK) so no entry is flagged user-preferred. */
+export function worstCasePricing(catalog) {
+  const models = catalog?.models;
+  if (!Array.isArray(models)) return null;
+  let inputCU = null;
+  let outputCU = null;
+  for (const m of models) {
+    const p = validPricing(m?.pricing);
+    if (!p) continue;
+    if (inputCU === null || p.inputCU > inputCU) inputCU = p.inputCU;
+    if (outputCU === null || p.outputCU > outputCU) outputCU = p.outputCU;
+  }
+  if (inputCU === null || outputCU === null) return null;
+  return { unit: "per_million_tokens", inputCU, outputCU };
+}
+
+/** Pricing for the estimate, with provenance. preferred → worst-case across
+ *  the catalog. Returns {pricing, basis} or null when nothing is priced. */
+export function estimatePricing(catalog) {
+  const preferred = preferredPricing(catalog);
+  if (preferred) return { pricing: preferred, basis: "preferred" };
+  const worst = worstCasePricing(catalog);
+  if (worst) return { pricing: worst, basis: "worst-case" };
+  return null;
+}
+
 /**
  * estimateResearch(pricing, resume) → {cu, searchCU, inputTokens,
  * outputTokens, pricing} or null on invalid pricing.
