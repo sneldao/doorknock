@@ -1,5 +1,14 @@
 # Anna Founding Builder Program — Doorknock plan
 
+> **Status:** v0.2.2 (app 938, version 3110) was **rejected on
+> 14 December 2026** for lack of standalone utility — not a reproducible bug.
+> The v1.0 direction is the standalone meeting workspace described in
+> [../meeting-workspace.md](../meeting-workspace.md); it is a local release
+> candidate, not published or submitted. The
+> [publishing standards](https://anna.partners/docs#apppublish) effective
+> 9 December 2026 supersede the review assumptions below. Everything under
+> this note is **historical** — kept for provenance, not the current plan.
+
 Program: Anna (Anima AI OS) × DoraHacks — <https://dorahacks.io/hackathon/2349/detail> ·
 rules: [forum topic 205](https://forum.anna.partners/t/turn-your-ai-agents-apps-into-recurring-monthly-grants-join-the-anna-ai-os-founding-builder-program-up-to-80k-month-pool/205)
 (read 2026-11-16) · developer docs: <https://anna.partners/llms-full.txt>.

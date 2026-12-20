@@ -1,5 +1,7 @@
 # Architecture
 
+This document covers the AI briefing pipeline (the web app's research desk). The standalone v1.0 meeting-workspace flow — a local redesign following the Anna v0.2.2 rejection — is documented separately in [meeting-workspace.md](meeting-workspace.md); it shares the evidence/audit model but stores manual workspace data outside these routes (app `meetings/` bucket on Anna, `localStorage` on web).
+
 ```
 Browser ──POST /api/brief (SSE)──▶ Next.js route handler
                                       │
@@ -20,6 +22,10 @@ Browser ──POST /api/brief (SSE)──▶ Next.js route handler
                         │                            │  back to the crew
                         └────────────────────────────┘
 ```
+
+## Meeting perspectives
+
+[The Other Side of the Table](living-brief.md) extends the web workspace, not the research pipeline. The optional Monid adapter (`src/lib/monid.ts`, `POST /api/public-sources`, gated by `DOORKNOCK_MONID=1` + `MONID_API_KEY` + `DOORKNOCK_MONID_ORIGIN`) supplies public source candidates only — 17 fixture tests passed; no live run yet. The user chooses which excerpts to keep. OpenUI composes the tools; Doorknock checks the references and owns the calculations and saved meeting.
 
 ## Components
 
@@ -48,6 +54,11 @@ Browser ──POST /api/brief (SSE)──▶ Next.js route handler
 - **Sentry** (BuildBreak partner) — `@sentry/nextjs` instrumentation
   (`src/instrumentation.ts`, DSN-guarded init, `onRequestError` +
   route-level `captureServerError`). No-op without a DSN.
+- **Photon** (dev pilot, BuildBreak partner) — `@photon-ai/convex` owns signed
+  webhook ingestion, deduplicated turns, and the retried outbound outbox;
+  `convex/photonAgent.ts` adapts those turns onto the existing public brief and
+  sealed-answer HTTP contracts. Pilot scope and privacy limits are in
+  [plan/photon-messaging.md](plan/photon-messaging.md).
 - **Freshness + receipt** — deterministic display layer (no model):
   per-development freshness band + recheck-by date from cited sources'
   published dates (`src/lib/freshness.ts`), and a SHA-256 run receipt over
@@ -60,8 +71,15 @@ Browser ──POST /api/brief (SSE)──▶ Next.js route handler
 |---|---|
 | `/` | The desk — brief request form, live crew feed (Tavily queries as they fly, auditor verdicts as they land), the finished one-page brief (print-optimized). `/?run=<id>` re-opens a stored brief — the URL Kane audits |
 | `POST /api/brief` | Starts a run, streams `stage` / `search` / `sources` / `gate` / `done` (with `runId`) / `error` events as SSE |
-| `GET /api/runs/<id>` | The stored brief behind `/?run=<id>` (30-minute TTL) |
-| `POST /api/verify` | `{runId, repair?}` → streams `kane` verdicts, optional FIXER repair + AUDITOR re-gate, ends `verifyDone` |
+| `GET /api/runs` | Desk library — stored-run summaries visible to the caller (all anonymous runs plus the signed-in owner's; `userId` stripped) |
+| `GET /api/runs/<id>` | The stored brief behind `/?run=<id>` (24-hour TTL; durable when Convex is configured). Private runs 404 to anyone but the owner; `sample` serves the archived brief without storage |
+| `POST /api/runs/<id>/ask` | `{question}` → bounded `{answer, trust}` extracted from the sealed run — no model, no new research. 60 asks/min per IP per process (`429` + `Retry-After`) |
+| `POST /api/verify` | `{runId, repair?}` → streams `kane` verdicts, optional FIXER repair + AUDITOR re-gate, ends `verifyDone`. Public runs only — private runs 403 to the owner, 404 to others |
+
+`trust` on run reads/asks reports the auditor verdict, cited-vs-sealed
+source counts, uncertainty, freshness bands and receipt status. It describes
+the stored document, not its truth: a `match` receipt only proves the
+contents weren't edited after sealing.
 
 ## Tech
 

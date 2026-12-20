@@ -150,14 +150,48 @@ anonymous briefs unchanged, signed-in runs carry the user id and the
 library filters to their briefs. Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
 
+## Photon messaging pilot (dev, 2026-12-19)
+
+Photon is now the strongest remaining partner fit because messaging is a
+real product surface for Doorknock, not a notification bolt-on: a meeting
+request can arrive in a thread, the finished audited brief can return to
+that thread, and the operator can ask bounded follow-up questions against
+the sealed run.
+
+Implemented in the working tree and pushed to the **Convex dev
+deployment** (`bold-echidna-240`): `@photon-ai/convex` is registered, a
+signed `/photon/webhook` HTTP route is live, turn handling ignores agent
+senders, public-run selection/follow-up routing is implemented, generation
+is closed behind an exact Space allowlist plus a 3/day per-space rate
+limit, and messaging state stores only the opaque Space id/active run id.
+The Photon Beta project `doorknock` exists on the Free plan; no paid plan,
+SMS number, 10DLC registration, or dedicated line has been purchased.
+
+Verification so far is deliberately narrow: an unsigned webhook POST was
+rejected with 401, Photon's signed `webhook.ping` test answered HTTP 200
+through the real destination, a correctly signed synthetic `message.received`
+event was accepted, the component stored it, the turn handler wrote messaging
+state, and the expected help text reached the component outbox (the send
+then failed only because the smoke event used intentionally fake Photon
+ids). A real Telegram or email round trip is **not yet proven**. Telegram
+setup is pending the owner's Telegram-side bot-manager completion; hosted
+email creation is blocked because the organization has no card on file,
+and no card was added. Full privacy and test protocol:
+[`plan/photon-messaging.md`](plan/photon-messaging.md).
+
 ## Roadmap (weekly re-entries, same app)
 
 - **Week 1:** submit on buildbreak.sh; public demo post + short
   click-through video of a full brief run.
 - **Week 2:** realtime desk library — the brief library subscribes to
   Convex directly (`useQuery`), so finished briefs appear live; plus
-  "recheck due" surfacing for briefs past their freshness date.
+  "recheck due" surfacing for briefs past their freshness date. Photon can
+  join this entry only after a real messaging round trip is verified; the
+  dev webhook/component wiring alone is infrastructure, not a user-facing
+  partner proof.
 - **Weeks 3–5 (as time allows):** per-user libraries (auth), rate
-  limiting on brief creation, Firecrawl full-page scrape evidence, and
-  a scheduled morning digest over a saved watchlist. Each re-entry
-  updates [`hackathon.md`](../hackathon.md) with what shipped.
+  limiting on brief creation, Firecrawl full-page scrape evidence, a
+  scheduled morning digest over a saved watchlist, and — only if the
+  public pilot earns it — private account linking for messaging-triggered
+  briefs. Each re-entry updates [`hackathon.md`](../hackathon.md) with what
+  shipped.
