@@ -1,19 +1,27 @@
 # Doorknock — Anna App
 
-**Read the room before you walk in.** A bundle-only Anna App (no executas):
-subject + meeting time → host `web.search` 30-day sweep → `llm.complete`
-draft → the deterministic auditor gate → a saved, source-audited one-page
-briefing.
+**A meeting workspace, not just a brief.** A bundle-only Anna App (no
+executas): prepare an agenda and question playbook, check your own pasted
+evidence, run the meeting on a real timer, record decisions and owned
+actions — and carry open work into the next meeting. Research (host
+`web.search` 30-day sweep → `llm.complete` draft → auditor gate → saved
+source-audited briefing) is a separate, confirm-first step that never runs
+on its own.
 
-**Status:** PENDING_REVIEW — v0.2.2 submitted for review (app id 938), re-pinned over v0.2.1 same-day. Answers the v0.2.0 CHANGES REQUIRED round (one P1: audit status not preserved across opening/copies) — fix + evidence in `../docs/plan/anna-app-builder.md` §v0.2.0-review. Prior PENDING was v0.1.4 (`version_id=2906`) from 2026-11-24; v0.1.2 (`version_id=2902`) held the listing fixes, v0.1.3 (`version_id=2905`) the app-open prompt and inline validation, v0.1.4 reports search failures honestly ("Resubmission" 5–8). v0.2.0 answers the latest reviewer UX notes (About + multi-screen) plus crown-jewel depth: stepper, 60-sec TL;DR, meeting playbooks, upcoming-first library, source recency, talk-track copy, and `window.open_view` deep links (`#tldr #developments #talk #sources #uncertain`). Any cut after v0.1.4 needs a fresh `submit-review`. Program context and checklist: `../docs/plan/anna-app-builder.md`.
+**Status:** REJECTED — v0.2.2 (app id 938, version 3110) was rejected on 14 December 2026 for **lack of standalone utility**, not a reproducible bug. v1.0 is a local redesign toward the standalone meeting workspace described in `../docs/meeting-workspace.md` — **not published, not submitted**; the [publishing standards](https://anna.partners/docs#apppublish) effective 9 December 2026 supersede the earlier review assumptions. The sections below still describe the existing bundle, but the release/submission history further down is kept for provenance only.
 
 ## Layout
 
 ```
 bundle/
-  index.html    static shell — startup panel + all screens render before the host connects
+  index.html    static shell — workspace + research panes render before the host connects
   app.css       paper/ink visual language (system fonts only, no remote assets)
-  app.js        screens, host wiring, entry payload, checkpoint resume — DOM only
+  workspace.css scoped .dk-workspace styles for the meeting desk/editor
+  app.js        panes, host wiring, entry payload, checkpoint resume, cost confirm — DOM only
+  workspace.js  meeting desk + editor UI (mountWorkspace; shared verbatim with the web app)
+  meeting.js    shared meeting model — create/next/playbook/checkEvidence/ask/format/valid
+  meeting-store.js  meetings/ storage adapters — Anna bucket and browser localStorage
+  research-cost.js  upfront CU estimate for the optional research step
   brief.js      prompt builders, strict parsers, the run pipeline (no DOM)
   gate.js       the auditor — 1:1 port of ../src/lib/gate.ts, one contract
   recovery.js   doorknock/active-task checkpoint envelope + brief storage keys
@@ -40,24 +48,39 @@ must stay in sync, and changes are covered by cases in
 
 ## Flow
 
-1. **Form** — subject, when, meeting kind (sales / partnership / investor /
-   bizdev / general), optional notes (≤600 chars). An `open_app_view`
-   payload `{subject, kind, notes}` only prefills — the person presses
-   Knock. Two example buttons (Shopify · partnership, Monzo · general)
-   prefill a valid form — including the next full hour as the meeting time
-   — so a first run needs one press and no typing.
-2. **Run feed** — one query-planning `llm.complete` (falls back to
-   deterministic templates on any failure), 1 identity + 3 news searches
-   (`search_depth: "basic"`), one drafting `llm.complete`, auditor verdicts.
-3. **Brief** — saved to `briefs/<ts>` + `briefs/last` in your own Anna app
-   storage (private app bucket, no cross-app scopes); Uncertain section
-   when the repair pass flagged anything; copy-as-text.
-4. **Checkpoint** — `doorknock/active-task` seals the sweep; on reopen a
-   `drafting` checkpoint offers Resume (no re-search) or Start over.
-5. **Library** — the form lists saved briefs newest-first (subject,
-   headline, date) via `storage.list` on `briefs/`, one click to reopen.
-   The library is best-effort by design: a failed `list`, a missing key or
-   an unreadable record hides that entry and never blocks the form.
+The **meeting workspace** is the default surface; research is opt-in behind
+an explicit confirmation. `?research=1` deep-links straight to the research
+desk for regression checks.
+
+1. **Desk** — meetings you saved, upcoming first, with search, open
+   follow-ups, duplicate and "next meeting" (carries unresolved work only).
+   A synthetic Northwind example and five kind playbooks seed an unsaved
+   draft; nothing is written until "Save meeting".
+2. **Editor** — Prepare (objective, people, agenda + live time budget,
+   questions), Evidence (user-pasted excerpts checked for missing fields,
+   unsafe URLs, quote mismatch, figure mismatch, duplicates, freshness),
+   Meeting (per-item timer, check-off, notes, decisions, owned actions),
+   Brief (formatted record, bounded local Ask, copy/print/Markdown).
+3. **Optional research** — deliberate button only, from desk or Prepare.
+   The form opens prefilled with the three reviewed fields; a CU estimate
+   dialog (catalog-priced, labelled assumption-based, Energy conversion
+   unconfirmed) must be confirmed before any `web.search`/`llm.complete`
+   fires — on every attempt, retry and resume.
+4. **Run feed** — one query-planning `llm.complete` (deterministic
+   fallback), 1 identity + 3 news searches, one drafting `llm.complete`
+   (+ one bounded long retry), auditor verdicts.
+5. **Brief** — saved to `briefs/<ts>` + `briefs/last`; "Use in meeting"
+   adds retained, cited developments as review-needed evidence to a
+   meeting draft — never overwriting and never marked verified.
+6. **Checkpoint** — `doorknock/active-task` seals the sweep; a `drafting`
+   checkpoint offers Resume (no re-search) or Start over.
+7. **Library** — saved briefs listed newest-first in the research pane;
+   failures show a retry note and never block the desk or form.
+
+Storage: `meetings/` keys hold workspace records (no automatic expiry,
+confirmed deletion); `briefs/` + `active-task` remain separate and are
+still used by the research path. None of the workspace flow is verified
+against a real Anna host yet — see `../docs/meeting-workspace.md`.
 
 ## Tests
 
@@ -126,6 +149,13 @@ through a paid BYOK provider here.
 - **Steps 3–4 not run.** No full Knock, no "Source-traced" stamp check, no
   resume test. Repeat all four steps on a hosted default model before claiming
   a Tier-3 pass.
+
+## History — prior release and submission record (kept for provenance)
+
+Everything below documents the rejected v0.x line and is **historical**: it
+reflects how earlier versions were built, verified, and submitted — not the
+v1.0 direction. Do not follow the resubmission runbooks as-is; the December
+2026 publishing standards apply instead (see `../docs/meeting-workspace.md`).
 
 ## Platform versions (checked 2026-11-24)
 

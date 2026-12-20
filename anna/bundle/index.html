@@ -5,150 +5,177 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Doorknock</title>
     <link rel="stylesheet" href="./app.css" />
+    <link rel="stylesheet" href="./workspace.css" />
     <script src="./app.js" type="module"></script>
   </head>
   <body>
     <div class="telex-bar">
-      <span class="mono-label">Doorknock · pre-meeting briefing</span>
-      <span class="mono-label telex-right">30-day sweep · audited</span>
+      <span class="mono-label">Doorknock · meeting workspace</span>
+      <span class="mono-label telex-right">research optional</span>
     </div>
 
     <div id="startup-panel" role="status">
       <p id="startup-message">Opening your desk…</p>
       <button id="btn-startup-retry" type="button" hidden>Retry</button>
       <p class="hint" id="startup-help" hidden>
-        Something went wrong during start-up. Your saved briefs have not been
+        Something went wrong during start-up. Your saved work has not been
         changed. Retry, or check the app connection.
       </p>
     </div>
 
     <main id="root" hidden>
-      <nav id="stepper" class="stepper" aria-label="Progress">
-        <span class="step" data-step="form"><b>1</b> Ask</span>
-        <span class="step-sep" aria-hidden="true">→</span>
-        <span class="step" data-step="run"><b>2</b> Sweep</span>
-        <span class="step-sep" aria-hidden="true">→</span>
-        <span class="step" data-step="brief"><b>3</b> Brief</span>
-      </nav>
-      <div id="resume-banner" class="resume-banner" hidden>
-        <p id="resume-text"></p>
-        <div class="resume-actions">
-          <button id="btn-resume" type="button" hidden>Resume this brief</button>
-          <button id="btn-start-over" type="button" hidden>Start over</button>
-          <button id="btn-discard-checkpoint" type="button" hidden>Discard</button>
+      <section id="workspace"></section>
+
+      <div id="research" hidden>
+        <div class="research-bar">
+          <button id="btn-workspace" type="button" class="textlink">← Back to meeting desk</button>
+          <span class="mono-label">Research — optional, billed to your Anna quota</span>
         </div>
-      </div>
-
-      <section id="screen-form" class="screen" hidden>
-        <header class="masthead">
-          <h1>Read the room<br />before you walk in.</h1>
-          <p class="lede">
-            Tell Doorknock who you're meeting and when. It sweeps the last 30
-            days, drafts a one-page brief, and an auditor rejects any claim —
-            and any figure — that can't be traced to a fetched source.
-          </p>
-          <p class="lede small">
-            Runs only when you press Knock, using Anna's managed search and
-            your model on your quota — no keys, no background refresh. Briefs
-            stay in your own Anna storage. Use a company or a public-role
-            person; read the cited sources before you rely on a claim.
-          </p>
-        </header>
-
-        <div id="last-brief-card" class="last-brief" hidden>
-          <span class="mono-label">Last brief</span>
-          <p id="last-brief-line"></p>
-          <button id="btn-last-brief" type="button" class="textlink">Reopen it</button>
-        </div>
-
-        <div id="library-card" class="last-brief" hidden>
-          <span class="mono-label">Library — saved briefs on this device</span>
-          <ul id="library-list" class="library-list"></ul>
-        </div>
-
-        <div class="examples">
-          <span class="mono-label">Try an example — prefills the form, you press Knock</span>
-          <div class="resume-actions">
-            <button id="btn-example-shopify" type="button" class="textlink">Shopify · partnership</button>
-            <button id="btn-example-monzo" type="button" class="textlink">Monzo · general</button>
-          </div>
-        </div>
-
-        <form id="brief-form">
-          <label class="field-label">
-            <span class="mono-label">Who are you meeting? — company, or a person in a public role</span>
-            <input id="in-subject" class="field" type="text" maxlength="120"
-              placeholder="e.g. Stripe" autocomplete="off" />
-          </label>
-          <div class="field-row">
-            <label class="field-label">
-              <span class="mono-label">Meeting time</span>
-              <input id="in-when" class="field" type="datetime-local" />
-            </label>
-            <label class="field-label">
-              <span class="mono-label">Meeting type</span>
-              <select id="in-kind" class="field">
-                <option value="sales">Sales call</option>
-                <option value="partnership">Partnership discussion</option>
-                <option value="investor">Investor meeting</option>
-                <option value="bizdev">Business development</option>
-                <option value="general" selected>General meeting</option>
-              </select>
-            </label>
-          </div>
-          <label class="field-label">
-            <span class="mono-label">Anything the crew should know? (optional)</span>
-            <textarea id="in-notes" class="field" rows="2" maxlength="600"
-              placeholder="e.g. first meeting; we're pitching payments infrastructure"></textarea>
-          </label>
-          <p id="form-error" class="hint form-error" role="alert" hidden></p>
-          <button id="btn-knock" class="knock" type="submit">Knock</button>
-        </form>
-      </section>
-
-      <section id="screen-run" class="screen" hidden>
-        <p class="mono-label">Run in progress <span class="caret-blink">▌</span></p>
-        <div id="run-feed" class="run-feed" aria-live="polite"></div>
-        <button id="btn-cancel-run" type="button" class="textlink">Cancel this run</button>
-      </section>
-
-      <section id="screen-brief" class="screen" hidden>
-        <div class="brief-actions">
-          <span id="brief-stamp" class="stamp"></span>
-          <span id="brief-meta" class="mono-label"></span>
-          <span class="brief-buttons">
-            <button id="btn-copy" type="button" class="knock small">Copy as text</button>
-            <button id="btn-copy-talk" type="button" class="knock small">Copy talk track</button>
-            <button id="btn-again" type="button" class="knock small">Another knock</button>
-          </span>
-        </div>
-        <nav id="brief-nav" class="brief-nav" aria-label="Brief sections">
-          <a href="#tldr">60-sec</a>
-          <a href="#developments">Developments</a>
-          <a href="#talk">Talk track</a>
-          <a href="#sources">Sources</a>
+        <nav id="stepper" class="stepper" aria-label="Progress">
+          <span class="step" data-step="form"><b>1</b> Ask</span>
+          <span class="step-sep" aria-hidden="true">→</span>
+          <span class="step" data-step="run"><b>2</b> Sweep</span>
+          <span class="step-sep" aria-hidden="true">→</span>
+          <span class="step" data-step="brief"><b>3</b> Brief</span>
         </nav>
-        <p class="hint" id="save-warn" hidden>
-          This brief could not be saved to your library — it is only on screen.
-          <button id="btn-save-retry" type="button" class="textlink">Retry save</button>
-        </p>          <p class="hint">Sources and figures were checked against the fetched excerpts. Fetched live at run time (1 identity + 3 last-30-day news searches) via Anna's managed search — no third-party keys. Read the sources before you rely on a claim.</p>
-        <article id="brief-doc" class="brief-doc"></article>
-      </section>
-
-      <section id="screen-error" class="screen" hidden>
-        <p class="mono-label">The desk stopped</p>
-        <p id="error-message" class="error-message"></p>
-        <div class="resume-actions">
-          <button id="btn-error-retry" class="knock" type="button">Retry</button>
-          <button id="btn-error-home" type="button" class="textlink">Back to the form</button>
+        <div id="resume-banner" class="resume-banner" hidden>
+          <p id="resume-text"></p>
+          <div class="resume-actions">
+            <button id="btn-resume" type="button" hidden>Resume this brief</button>
+            <button id="btn-start-over" type="button" hidden>Start over</button>
+            <button id="btn-discard-checkpoint" type="button" hidden>Discard</button>
+          </div>
         </div>
-      </section>
+
+        <section id="screen-form" class="screen" hidden>
+          <header class="masthead">
+            <h1>Read the room<br />before you walk in.</h1>
+            <p class="lede">
+              Optional research: Doorknock sweeps the last 30 days, drafts a
+              one-page brief, and an auditor rejects any claim — and any figure —
+              that can't be traced to a fetched source.
+            </p>
+            <p class="lede small">
+              Runs only when you confirm, using Anna's managed search and your
+              model on your quota — you'll see an estimate first. Briefs stay in
+              your own Anna storage. Use a company or a public-role person;
+              read the cited sources before you rely on a claim.
+            </p>
+          </header>
+
+          <div id="last-brief-card" class="last-brief" hidden>
+            <span class="mono-label">Last brief</span>
+            <p id="last-brief-line"></p>
+            <button id="btn-last-brief" type="button" class="textlink">Reopen it</button>
+          </div>
+
+          <div id="library-card" class="last-brief" hidden>
+            <span class="mono-label">Library — saved briefs</span>
+            <p id="library-error" class="hint form-error" hidden>
+              Saved briefs could not be loaded.
+              <button id="btn-library-retry" type="button" class="textlink">Retry</button>
+            </p>
+            <ul id="library-list" class="library-list"></ul>
+          </div>
+
+          <div class="examples">
+            <span class="mono-label">Try an example — prefills the form, you confirm</span>
+            <div class="resume-actions">
+              <button id="btn-example-shopify" type="button" class="textlink">Shopify · partnership</button>
+              <button id="btn-example-monzo" type="button" class="textlink">Monzo · general</button>
+            </div>
+          </div>
+
+          <form id="brief-form">
+            <label class="field-label">
+              <span class="mono-label">Who are you meeting? — company, or a person in a public role</span>
+              <input id="in-subject" class="field" type="text" maxlength="120"
+                placeholder="e.g. Stripe" autocomplete="off" />
+            </label>
+            <div class="field-row">
+              <label class="field-label">
+                <span class="mono-label">Meeting time</span>
+                <input id="in-when" class="field" type="datetime-local" />
+              </label>
+              <label class="field-label">
+                <span class="mono-label">Meeting type</span>
+                <select id="in-kind" class="field">
+                  <option value="sales">Sales call</option>
+                  <option value="partnership">Partnership discussion</option>
+                  <option value="investor">Investor meeting</option>
+                  <option value="bizdev">Business development</option>
+                  <option value="general" selected>General meeting</option>
+                </select>
+              </label>
+            </div>
+            <label class="field-label">
+              <span class="mono-label">Anything the crew should know? (optional)</span>
+              <textarea id="in-notes" class="field" rows="2" maxlength="600"
+                placeholder="e.g. first meeting; we're pitching payments infrastructure"></textarea>
+            </label>
+            <p id="form-error" class="hint form-error" role="alert" hidden></p>
+            <button id="btn-knock" class="knock" type="submit">Knock</button>
+          </form>
+        </section>
+
+        <section id="screen-run" class="screen" hidden>
+          <p class="mono-label">Run in progress <span class="caret-blink">▌</span></p>
+          <div id="run-feed" class="run-feed" aria-live="polite"></div>
+          <button id="btn-cancel-run" type="button" class="textlink">Cancel this run</button>
+        </section>
+
+        <section id="screen-brief" class="screen" hidden>
+          <div class="brief-actions">
+            <span id="brief-stamp" class="stamp"></span>
+            <span id="brief-meta" class="mono-label"></span>
+            <span class="brief-buttons">
+              <button id="btn-use-in-meeting" type="button" class="knock small">Use in meeting</button>
+              <button id="btn-copy" type="button" class="knock small">Copy as text</button>
+              <button id="btn-copy-talk" type="button" class="knock small">Copy talk track</button>
+              <button id="btn-again" type="button" class="knock small">Another knock</button>
+            </span>
+          </div>
+          <nav id="brief-nav" class="brief-nav" aria-label="Brief sections">
+            <a href="#tldr">60-sec</a>
+            <a href="#developments">Developments</a>
+            <a href="#talk">Talk track</a>
+            <a href="#sources">Sources</a>
+          </nav>
+          <p class="hint" id="save-warn" hidden>
+            This brief could not be saved to your library — it is only on screen.
+            <button id="btn-save-retry" type="button" class="textlink">Retry save</button>
+          </p>
+          <p class="hint">Sources and figures were checked against the fetched excerpts. Fetched live at run time (1 identity + 3 last-30-day news searches) via Anna's managed search — no third-party keys. Read the sources before you rely on a claim.</p>
+          <article id="brief-doc" class="brief-doc"></article>
+        </section>
+
+        <section id="screen-error" class="screen" hidden>
+          <p class="mono-label">The desk stopped</p>
+          <p id="error-message" class="error-message"></p>
+          <div class="resume-actions">
+            <button id="btn-error-retry" class="knock" type="button">Retry</button>
+            <button id="btn-error-home" type="button" class="textlink">Back to the form</button>
+          </div>
+        </section>
+      </div>
     </main>
-  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
-  <filter id="stamp-rough">
-    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/>
-  </filter>
-</svg>
-</body>
+
+    <dialog id="research-confirm" class="research-confirm">
+      <h2 id="research-confirm-title">Start research?</h2>
+      <p id="research-confirm-summary" class="hint"></p>
+      <dl id="research-confirm-estimate" class="estimate"></dl>
+      <p id="research-confirm-note" class="hint"></p>
+      <div class="resume-actions">
+        <button id="btn-research-cancel" type="button" class="knock small">Cancel</button>
+        <button id="confirm-research" type="button" class="knock">Start research</button>
+      </div>
+    </dialog>
+
+    <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+      <filter id="stamp-rough">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/>
+      </filter>
+    </svg>
+  </body>
 </html>

@@ -13,6 +13,7 @@ process.env.AGENT_BROWSER_DEFAULT_TIMEOUT ||= "90000";
 const run = promisify(execFile);
 const PORT = "4625";
 const BASE = `http://127.0.0.1:${PORT}`;
+const RESEARCH = `${BASE}/?research=1`; // the workspace is the default pane; research is opt-in
 const SESSION = process.env.AGENT_BROWSER_SESSION || "doorknock-anna-qa";
 let passed = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +45,7 @@ const fresh = async (suffix = "") => {
   await post("/__reset");
   await cli("open", "about:blank");
   await sleep(300);
-  await cli("open", `${BASE}${suffix}`);
+  await cli("open", `${RESEARCH}${suffix.replace(/^\?/, "&")}`);
   await sleep(1200);
 };
 const seed = async (responses, hits = HITS) => {
@@ -102,7 +103,42 @@ const fillForm = async () => {
   await ev('document.getElementById("in-when").value="2026-11-20T10:00"');
   await ev('document.getElementById("in-kind").value="sales"');
 };
-const submit = () => ev('document.getElementById("brief-form").requestSubmit()||true');
+// Knock opens a cost confirmation; a real run starts only after the explicit
+// "Start research" action inside the dialog — and only once the estimate has
+// loaded and the button is visible+enabled. Inline form errors never open it.
+const confirmResearch = async (tries = 60) => {
+  for (let i = 0; i < tries; i += 1) {
+    const ready = await ev(`(()=>{
+      const d=document.getElementById("research-confirm");
+      const b=document.getElementById("confirm-research");
+      return !!(d && d.open && b && !b.hidden && !b.disabled && b.offsetParent !== null);
+    })()`);
+    if (ready) {
+      await ev('document.getElementById("confirm-research").click()');
+      return;
+    }
+    const cancelled = await ev('document.getElementById("research-confirm").open === false');
+    if (cancelled) assert.fail("research confirmation closed before the estimate loaded");
+    await sleep(200);
+  }
+  assert.fail("research confirmation never showed an enabled Start button");
+};
+const submit = async () => {
+  await ev('document.getElementById("brief-form").requestSubmit()||true');
+  for (let i = 0; i < 60; i += 1) {
+    const ready = await ev(`(()=>{
+      const d=document.getElementById("research-confirm");
+      const b=document.getElementById("confirm-research");
+      return !!(d && d.open && b && !b.hidden && !b.disabled && b.offsetParent !== null);
+    })()`);
+    if (ready) {
+      await ev('document.getElementById("confirm-research").click()');
+      return;
+    }
+    if (await ev('document.getElementById("form-error").hidden === false')) return; // inline error, no dialog
+    await sleep(200);
+  }
+};
 
 // ── suite ────────────────────────────────────────────────────────────────
 
@@ -119,7 +155,7 @@ try {
     await post("/__reset");
     await post("/__startup", { delayMs: 4000 });
     await cli("open", "about:blank");
-    await cli("open", BASE);
+    await cli("open", RESEARCH);
     await sleep(400); // connect still in flight — the shell must already render
     assert.equal(await ev('document.getElementById("startup-panel").hidden'), false);
     assert.ok((await ev('document.getElementById("startup-message").textContent')).length > 0);
@@ -150,20 +186,21 @@ try {
     assert.equal(await ev('document.getElementById("startup-message").textContent'), "Could not reach the host.");
   });
 
-  await ok("checkpoint read hangs -> error + Retry within the timeout", async () => {
+  await ok("checkpoint read hangs -> nonblocking banner; the research form still opens", async () => {
     await fresh();
     await post("/__delay", { key: "doorknock/active-task", hang: true });
-    await cli("open", `${BASE}/?watchdogms=1200`);
+    await cli("open", `${RESEARCH}&watchdogms=1200`);
     await sleep(2200);
-    assert.equal(await ev('document.getElementById("btn-startup-retry").hidden'), false);
-    assert.equal(await ev('document.getElementById("startup-message").textContent'), "Could not read your saved work.");
+    // research history is optional — an outage must never block the desk
+    assert.equal(await activeScreen(), "screen-form");
+    assert.equal(await ev('document.getElementById("workspace").hidden'), true);
   });
 
   await ok("malformed checkpoint -> never a spinner, discard offered, raw kept until discard", async () => {
     await fresh();
     await post("/__kv", { op: "set", key: "doorknock/active-task", value: "not-an-object" });
     await cli("open", "about:blank");
-    await cli("open", BASE);
+    await cli("open", RESEARCH);
     await sleep(1200);
     assert.equal(await activeScreen(), "screen-form");
     assert.equal(await ev('document.getElementById("resume-banner").hidden'), false);
@@ -264,6 +301,7 @@ try {
     assert.equal(await ev('document.getElementById("resume-banner").hidden'), false);
     await post("/__script", { responses: [{ text: GOOD }] });
     await ev('document.getElementById("btn-resume").click()');
+    await confirmResearch();
     await waitScreen("screen-brief", 80);
     assert.equal((await post("/__dump")).searchCalls.length, 4, "resume paid no new search");
   });
@@ -283,7 +321,7 @@ try {
     await seed([{ text: PLAN }, { text: GOOD }]);
     await cli("open", "about:blank");
     await sleep(300);
-    await cli("open", BASE);
+    await cli("open", RESEARCH);
     await waitScreen("screen-form", 80);
     await fillForm();
     await submit();
@@ -302,7 +340,7 @@ try {
     await fresh();
     await post("/__kv", { op: "set", key: "doorknock/active-task", value: { v: 1, id: "x", stage: "sweeping", request: { subject: "Acme", meetingAt: "soon", kind: "general" } } });
     await cli("open", "about:blank");
-    await cli("open", BASE);
+    await cli("open", RESEARCH);
     await sleep(1400);
     assert.equal(await ev('document.getElementById("resume-banner").hidden'), false);
     await ev('document.getElementById("btn-start-over").click()');
@@ -326,6 +364,7 @@ try {
     assert.equal((await post("/__dump")).kv["doorknock/active-task"]?.stage, "drafting", "sealed checkpoint kept");
     await post("/__script", { responses: [{ text: GOOD }] });
     await ev('document.getElementById("btn-error-retry").click()');
+    await confirmResearch();
     await waitScreen("screen-brief", 80);
     assert.equal((await post("/__dump")).searchCalls.length, 4, "retry paid no new search");
   });
@@ -346,6 +385,7 @@ try {
     const searches = (await post("/__dump")).searchCalls.length;
     await post("/__script", { responses: [{ text: GOOD }] });
     await ev('document.getElementById("btn-error-retry").click()');
+    await confirmResearch();
     await waitScreen("screen-brief", 80);
     assert.equal((await post("/__dump")).searchCalls.length, searches, "retry paid no new search");
   });
@@ -467,7 +507,7 @@ try {
     await post("/__kv", { op: "set", key: `briefs/${ts}`, value: legacy });
     await post("/__kv", { op: "set", key: "briefs/last", value: { key: `briefs/${ts}` } });
     await cli("open", "about:blank");
-    await cli("open", BASE);
+    await cli("open", RESEARCH);
     await sleep(1400);
     await waitScreen("screen-form");
     assert.equal(await ev('document.getElementById("last-brief-card").hidden'), false, "the legacy brief is offered");
@@ -485,16 +525,20 @@ try {
     assert.ok(stored.briefing.headline.includes("90000"), "storage content is untouched — scrubbing is render-time only");
   });
 
-  await ok("entry payload prefills the form and never starts a run", async () => {
+  await ok("entry payload opens the workspace prefilled — never saves, never runs", async () => {
     await fresh();
     await post("/__entry", { payload: { subject: "Acme Corp", kind: "investor", notes: "series b" } });
     await cli("open", "about:blank");
-    await cli("open", BASE);
-    await sleep(1400);
-    assert.equal(await activeScreen(), "screen-form");
-    assert.equal(await ev('document.getElementById("in-subject").value'), "Acme Corp");
-    assert.equal(await ev('document.getElementById("in-kind").value'), "investor");
+    await cli("open", BASE); // no research param: the workspace is the default pane
+    await sleep(1600);
+    assert.equal(await ev('document.getElementById("research").hidden'), true, "research stays hidden");
+    assert.equal(await ev('document.getElementById("workspace").hidden'), false, "workspace is the surface");
+    assert.equal(await ev('document.querySelector("#workspace .dk-pane input").value'), "Acme Corp");
+    assert.equal(await ev('document.querySelector("#workspace .dk-pane select").value'), "investor");
     assert.equal((await post("/__dump")).searchCalls.length, 0);
+    // prefilled draft is unsaved — no meetings/ key may exist yet
+    const kvAfterEntry = (await post("/__dump")).kv;
+    assert.ok(!Object.keys(kvAfterEntry).some((k) => k.startsWith("meetings/")), "prefill wrote nothing");
   });
 
   await ok("entry payload while a checkpoint exists still goes through resume/start-over", async () => {
@@ -502,7 +546,7 @@ try {
     await post("/__kv", { op: "set", key: "doorknock/active-task", value: { v: 1, id: "x", stage: "sweeping", request: { subject: "Globex", meetingAt: "soon", kind: "general" } } });
     await post("/__entry", { payload: { subject: "Acme Corp" } });
     await cli("open", "about:blank");
-    await cli("open", BASE);
+    await cli("open", RESEARCH);
     await sleep(1400);
     assert.equal(await ev('document.getElementById("resume-banner").hidden'), false, "the resume choice is not bypassed");
     assert.equal((await post("/__dump")).searchCalls.length, 0);
@@ -616,6 +660,7 @@ try {
     const outline = await ev('getComputedStyle(document.activeElement).outlineWidth');
     assert.notEqual(outline, "0px", "focus-visible ring present");
     await ev('document.activeElement.click()'); // Enter on a focused button fires click
+    await confirmResearch();
     await waitScreen("screen-brief", 80);
     // fonts served from the bundle only
     const fonts = await ev(`[...document.fonts].map(f=>f.family+" "+f.status).join("|")`);
@@ -638,6 +683,199 @@ try {
     const bad = await ev('performance.getEntriesByType("resource").map(e=>e.name).filter(n=>!n.startsWith(location.origin)).join("|")');
     assert.equal(bad, "");
   });
+
+  // ── v1.0 meeting workspace — zero-AI end-to-end on the DEFAULT pane ─────
+
+  const wsTab = async (name) => {
+    await ev(`[...document.querySelectorAll('#workspace .dk-tab')].find(b=>b.textContent.trim()===${JSON.stringify(name)})?.click()`);
+    await sleep(250);
+  };
+  const wsSet = async (sel, val) => ev(`(()=>{const n=document.querySelector(${JSON.stringify(sel)});if(!n)return 'missing '+${JSON.stringify(sel)};n.value=${JSON.stringify(val)};n.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+  const wsClickText = async (scope, text) => {
+    await ev(`[...document.querySelectorAll(${JSON.stringify(scope)})].find(b=>b.textContent.trim()===${JSON.stringify(text)})?.click()`);
+    await sleep(250);
+  };
+  const meetingsKeys = async () => Object.keys((await post("/__dump")).kv).filter((k) => k.startsWith("meetings/"));
+
+  await ok("workspace e2e: template → evidence flag → ask/md → meeting → save → reopen → next carries unresolved only, zero model calls", async () => {
+    await post("/__reset");
+    await cli("open", "about:blank");
+    await cli("open", BASE); // default pane — no research param
+    await sleep(1600);
+    assert.equal(await ev('document.getElementById("research").hidden'), true);
+    assert.equal(await ev('document.getElementById("workspace").hidden'), false);
+    // Partnership template from the empty desk
+    await ev(`[...document.querySelectorAll('#workspace .dk-tpl')].find(b=>b.textContent.toLowerCase().includes('partnership')).click()`);
+    await sleep(400);
+    await wsSet('#workspace .dk-pane input', 'Stripe'); // subject = first input
+    await ev(`(()=>{const t=document.querySelectorAll('#workspace .dk-pane textarea');t[0].value='Agree the settlement pilot scope';t[0].dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+    // Evidence: two pasted sources, one with a figure mismatch
+    await wsTab("Evidence");
+    await wsClickText('#workspace .dk-pane button', 'Add source');
+    await wsClickText('#workspace .dk-pane button', 'Add source');
+    await wsSet('[aria-label="Claim for source 1"]', 'Stripe processed $1.4T in 2025');
+    await wsSet('[aria-label="URL for source 1"]', 'https://stripe.com/newsroom');
+    await wsSet('[aria-label="Excerpt for source 1"]', 'Stripe said it processed $1.4T in total payment volume in 2025.');
+    await wsSet('[aria-label="Claim for source 2"]', 'Stripe volume grew 40%');
+    await wsSet('[aria-label="URL for source 2"]', 'https://blog.stripe.com/volume');
+    await wsSet('[aria-label="Excerpt for source 2"]', 'Stripe reported volume growth of 30% year over year.');
+    for (const b of [1, 2]) await ev(`[...document.querySelectorAll('#workspace .dk-ev')][${b-1}].querySelectorAll('button')[0].click()`);
+    await sleep(300);
+    assert.equal(await ev('document.querySelectorAll("#workspace .dk-ev-bad").length'), 1, "exactly one flagged source");
+    assert.match(await ev('document.querySelector("#workspace .dk-ev-bad .dk-ev-status").textContent'), /figure/i);
+    // Brief: quick ask answers only from this meeting
+    await wsTab("Brief");
+    await wsClickText('#workspace .dk-ask .dk-chip', 'What should I ask?');
+    const ans = await ev('document.querySelector("#workspace .dk-answer")?.textContent ?? ""');
+    assert.ok(ans.includes("?"), `quick ask lists this meeting's questions: ${ans.slice(0,120)}`);
+    // Markdown export: intercept the Blob download
+    await ev(`(()=>{window.__md='';const R=URL.createObjectURL;URL.createObjectURL=function(b){window.__blob=b;return R.call(URL,b)};HTMLAnchorElement.prototype.click=function(){if(this.download){const r=new FileReader();r.onload=()=>{window.__md=r.result};r.readAsText(window.__blob)}else{HTMLElement.prototype.click.call(this)}};return true})()`);
+    await wsClickText('#workspace .dk-exports button', 'Download .md');
+    await sleep(700);
+    const md = await ev('window.__md');
+    for (const bit of ['Stripe', 'stripe', 'newsroom', 'blog', 'volume', 'NEEDS REVIEW']) assert.ok(md.includes(bit), `markdown missing ${bit}`);
+    // Meeting tab: run the timer, check a question, decisions + owned action
+    await wsTab("Meeting");
+    await wsClickText('#workspace .dk-pane button', 'Start');
+    await sleep(400);
+    const checkedQ = await ev('document.querySelector("#workspace .dk-q-check span")?.textContent ?? ""');
+    await ev('document.querySelector("#workspace .dk-q-check input[type=checkbox]").click()');
+    await sleep(250);
+    await ev(`(()=>{const t=document.querySelectorAll('#workspace .dk-pane textarea');t[1].value='Proceed with the pilot';t[1].dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+    await wsClickText('#workspace .dk-pane button', 'Add action');
+    await wsSet('[aria-label="Action 1"]', 'Send pilot term sheet');
+    await wsSet('[aria-label="Owner for action 1"]', 'Me');
+    await wsSet('[aria-label="Due date for action 1"]', '2027-01-10');
+    // Save, reload, reopen — persisted
+    await wsClickText('#workspace .dk-save button', 'Save meeting');
+    for (let i = 0; i < 40; i += 1) { if ((await ev('document.querySelector("#workspace .dk-save-state")?.textContent||""')).includes('Saved')) break; await sleep(200); }
+    assert.match(await ev('[...document.querySelectorAll("#workspace .dk-save-state")].map(e=>e.textContent).join("|")'), /Saved/);
+    await cli("reload");
+    await sleep(1600);
+    assert.equal(await ev('document.getElementById("workspace").hidden'), false);
+    await ev(`[...document.querySelectorAll('#workspace .dk-card-main')].find(b=>b.textContent.includes('Stripe')).click()`);
+    await sleep(400);
+    await wsTab("Meeting");
+    const decisions = await ev('document.querySelectorAll("#workspace .dk-pane textarea")[1]?.value ?? ""');
+    assert.ok(decisions.includes('Proceed with the pilot'), `decision persisted across reload (got: ${decisions.slice(0,80)})`);
+    // Back to desk, Next meeting carries only unresolved work
+    await wsClickText('#workspace .dk-ed-head button', '← Desk');
+    await ev(`[...document.querySelectorAll('#workspace .dk-card')].find(c=>c.textContent.includes('Stripe'))?.querySelector('[aria-label^="Start follow-up"]')?.click()`); // Next meeting
+    await sleep(400);
+    await wsTab("Meeting");
+    const aText = await ev('[...document.querySelectorAll("#workspace .dk-pane input")].map(i=>i.value).join("|")');
+    assert.ok(aText.includes('Send pilot term sheet'), `open action carried (inputs: ${aText.slice(0,160)})`);
+    const qText = await ev('[...document.querySelectorAll("#workspace .dk-q-check span")].map(n=>n.textContent).join("|")');
+    assert.ok(checkedQ.length > 0 && !qText.includes(checkedQ), `answered question not carried (still found: ${checkedQ.slice(0,60)})`);
+    await wsClickText('#workspace .dk-save button', 'Save meeting');
+    await sleep(800);
+    assert.equal((await meetingsKeys()).length, 2, "original untouched + new draft saved");
+    const dump = await post("/__dump");
+    assert.equal(dump.llmCalls.length, 0, "the manual workspace made no model calls");
+    assert.equal(dump.searchCalls.length, 0, "the manual workspace made no search calls");
+  });
+
+  await ok("workspace: save failure keeps the draft; retry saves", async () => {
+    await post("/__reset");
+    await cli("open", "about:blank");
+    await cli("open", BASE);
+    await sleep(1600);
+    await ev(`[...document.querySelectorAll('#workspace .dk-desk-actions button')].find(b=>b.textContent.includes('New meeting')).click()`);
+    await sleep(300);
+    await wsSet('#workspace .dk-pane input', 'Failco');
+    await post("/__fault", { op: "set", key: "meetings/", times: 1 });
+    // leave via ← Desk and choose Save — rejection must keep the draft put
+    await wsClickText('#workspace .dk-ed-head button', '← Desk');
+    await sleep(300);
+    await ev(`[...document.querySelectorAll('#workspace dialog[open] button')].find(b=>b.textContent.trim()==='Save')?.click()`);
+    await sleep(700);
+    assert.match(await ev('[...document.querySelectorAll("#workspace .dk-save-state")].map(e=>e.textContent).join("|")'), /Save failed/i);
+    assert.ok(await ev('!!document.querySelector("#workspace .dk-ed-head")'), "editor still open after failed save");
+    assert.equal(await ev('document.querySelector("#workspace .dk-pane input").value'), 'Failco', "draft intact after failed save");
+    await wsClickText('#workspace .dk-save button', 'Save meeting');
+    await sleep(800);
+    assert.match(await ev('[...document.querySelectorAll("#workspace .dk-save-state")].map(e=>e.textContent).join("|")'), /Saved/);
+    assert.equal((await meetingsKeys()).length, 1);
+  });
+
+  await ok("cancelled confirm and unavailable pricing start nothing — zero calls, no checkpoint", async () => {
+    await fresh();
+    await seed([{ text: PLAN }, { text: GOOD }]);
+    await waitScreen("screen-form");
+    await fillForm();
+    await ev('document.getElementById("brief-form").requestSubmit()||true');
+    for (let i = 0; i < 40; i += 1) { if (await ev('document.getElementById("research-confirm").open')) break; await sleep(150); }
+    assert.ok(await ev('document.getElementById("research-confirm").open'), "dialog opened");
+    await ev('document.getElementById("btn-research-cancel").click()');
+    await sleep(400);
+    let dump = await post("/__dump");
+    assert.equal(dump.searchCalls.length, 0);
+    assert.equal(dump.llmCalls.length, 0);
+    assert.equal(dump.kv["doorknock/active-task"], undefined, "cancel wrote no checkpoint");
+    // unavailable pricing — confirm never enables
+    await fresh("&noPricing=1");
+    await seed([{ text: PLAN }, { text: GOOD }]);
+    await waitScreen("screen-form");
+    await fillForm();
+    await ev('document.getElementById("brief-form").requestSubmit()||true');
+    await sleep(1500);
+    const { open, hidden, disabled, note } = await ev('({open:document.getElementById("research-confirm").open,hidden:document.getElementById("confirm-research").hidden,disabled:document.getElementById("confirm-research").disabled,note:document.getElementById("research-confirm-note").textContent})');
+    assert.ok(open && (hidden || disabled), "no estimate — Start stays unavailable");
+    assert.match(note, /unavailable/i);
+    await ev('document.getElementById("btn-research-cancel").click()');
+    dump = await post("/__dump");
+    assert.equal(dump.searchCalls.length + dump.llmCalls.length, 0);
+    assert.equal(dump.kv["doorknock/active-task"], undefined);
+  });
+
+  await ok("Use in meeting: import keeps only retained cited sources, flags rows for review", async () => {
+    await fresh();
+    await seed([{ text: PLAN }, { text: P1_DRAFT }, { text: P1_DRAFT }], P1_HITS);
+    await waitScreen("screen-form");
+    await fillForm();
+    await submit();
+    await waitScreen("screen-brief", 100);
+    await ev('document.getElementById("btn-use-in-meeting").click()');
+    await sleep(400);
+    await ev(`[...document.querySelectorAll('dialog[open]')].find(d=>d.textContent.includes('Use in meeting')).querySelectorAll('button')[1].click()`);
+    await sleep(600);
+    assert.equal(await ev('document.getElementById("workspace").hidden'), false, "workspace opens with imported evidence");
+    const rows = await ev('document.querySelectorAll("#workspace .dk-ev").length');
+    const claims = await ev('[...document.querySelectorAll("#workspace .dk-ev input")].map(i=>i.value).join(" | ")');
+    assert.ok(rows >= 1, `at least the retained cited source imported (rows=${rows}: ${claims})`);
+    const evText = await ev('document.querySelector("#workspace").textContent');
+    assert.ok(!evText.includes("90000"), "uncertain/removed claims never reach the workspace");
+    assert.ok(!claims.includes("90000"), "no imported claim/URL input repeats the rejected figure");
+    assert.match(await ev('document.querySelector("#workspace .dk-banner")?.textContent ?? ""'), /Imported from research/);
+    assert.equal(await ev('document.querySelectorAll("#workspace .dk-ev-bad").length'), rows, "every imported row is flagged for review — excerpt still required");
+  });
+
+  await ok("workspace viewports 320/390/1024: no horizontal overflow on desk or editor", async () => {
+    for (const w of [1024, 390, 320]) {
+      await post("/__reset");
+      await cli("open", "about:blank");
+      await cli("open", BASE);
+      await cli("set", "viewport", String(w), "800");
+      await sleep(1500);
+      assert.ok((await ev("document.body.scrollWidth")) <= w + 1, `desk overflows ${w}`);
+      await ev(`[...document.querySelectorAll('#workspace .dk-desk-actions button')].find(b=>b.textContent.includes('New meeting'))?.click()`);
+      await sleep(400);
+      assert.ok((await ev("document.body.scrollWidth")) <= w + 1, `editor overflows ${w}`);
+      const edText = await ev('document.querySelector("#workspace").innerText');
+      assert.ok(!/\bnull\b/.test(edText), `literal "null" rendered on editor at ${w}: ${edText.slice(0, 200)}`);
+      if (w <= 390) {
+        const btnH = await ev('Math.round(document.querySelector("#workspace .dk-save .dk-btn")?.getBoundingClientRect().height ?? 0)');
+        assert.ok(btnH > 0 && btnH <= 48, `Save button is ${btnH}px tall at ${w} — header wrap`);
+      }
+      for (const t of ["Evidence", "Meeting", "Brief", "Prepare"]) {
+        await ev(`[...document.querySelectorAll('#workspace .dk-tab')].find(b=>b.textContent.trim()==='${t}')?.click()`);
+        await sleep(200);
+        assert.ok((await ev("document.body.scrollWidth")) <= w + 1, `${t} tab overflows ${w}`);
+      }
+    }
+    await cli("set", "viewport", "1024", "800");
+  });
+
 } finally {
   try { await cli("close"); } catch {}
   server.kill();

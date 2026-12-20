@@ -37,16 +37,34 @@ export const AnnaAppRuntime = {
             });
             return { ok: true, result: { value: { v: 1, id: "poison-1", stage: "sweeping", request } } };
           }
-          return { ok: true, result: { value: (await rpc("/__kv", { op: "get", ...args })).value } };
+          const r = await rpc("/__kv", { op: "get", ...args });
+          // Propagate injected faults as SDK-style envelopes — the caller's
+          // unwrap() must see the failure, not a success-shaped undefined.
+          if (r && r.ok === false) return r;
+          return { ok: true, result: { value: r?.value } };
         },
         set: (args) => rpc("/__kv", { op: "set", ...args }),
-        list: async (args) => ({ ok: true, result: await rpc("/__kv", { op: "list", ...args }) }),
+        list: async (args) => {
+          const r = await rpc("/__kv", { op: "list", ...args });
+          if (r && r.ok === false) return r;
+          return { ok: true, result: r };
+        },
+        delete: (args) => rpc("/__kv", { op: "delete", ...args }),
       },
       web: {
         search: (args) => rpc("/__search", args),
       },
       llm: {
         complete: (req) => rpc("/__llm", req),
+        // catalog fixture — CU-priced preferred model; ?noPricing=1 empties it
+        catalog: async () => ({
+          ok: true,
+          result: {
+            models: __q.has("noPricing")
+              ? []
+              : [{ isUserPreferred: true, pricing: { unit: "per_million_tokens", inputCU: 12, outputCU: 60 } }],
+          },
+        }),
       },
       entryPayload: (await (await fetch("/__entry")).json()).payload ?? null,
       on(event, cb) {

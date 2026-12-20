@@ -11,9 +11,12 @@ import {
   readLastBrief,
   listBriefs,
 } from "./recovery.js";
-import { withTimeout, storageSet, storageGet } from "./session.js";
+import { withTimeout, storageSet, storageGet, unwrap } from "./session.js";
 import { citedUrls, briefAsText, briefAsTalkTrack } from "./copy.js";
 import { consistencyScrub } from "./gate.js";
+import { mountWorkspace } from "./workspace.js";
+import { annaMeetingStore } from "./meeting-store.js";
+import { estimateResearch, preferredPricing } from "./research-cost.js";
 
 const SDK_URL = "/static/anna-apps/_sdk/latest/index.js";
 // Localhost test hook: the fake host sets __DOORKNOCK_BOOT_WATCHDOG_MS via
@@ -67,6 +70,19 @@ const els = {
   btnErrorRetry: $("btn-error-retry"),
   btnErrorHome: $("btn-error-home"),
   btnCancelRun: $("btn-cancel-run"),
+  workspaceEl: $("workspace"),
+  researchEl: $("research"),
+  btnWorkspace: $("btn-workspace"),
+  researchConfirm: $("research-confirm"),
+  rcTitle: $("research-confirm-title"),
+  rcSummary: $("research-confirm-summary"),
+  rcEstimate: $("research-confirm-estimate"),
+  rcNote: $("research-confirm-note"),
+  btnResearchCancel: $("btn-research-cancel"),
+  btnResearchConfirm: $("confirm-research"),
+  btnUseInMeeting: $("btn-use-in-meeting"),
+  libraryError: $("library-error"),
+  btnLibraryRetry: $("btn-library-retry"),
 };
 
 let anna = null;
@@ -76,6 +92,8 @@ let lastRounds = null; // sealed sweep — Retry must not pay for it twice
 let currentBrief = null; // record for copy-as-text
 let lastBriefRecord = null; // for "Last brief" reopen
 let pendingCheckpoint = null;
+let workspace = null; // mounted once after connect; never rebuilt
+let confirming = false; // research confirmation is not reentrant
 
 // Brief-record schema version. v0.2.0 records predate the audit-consistency
 // fix and can carry a rejected claim unqualified in trusted prose; they are
@@ -83,10 +101,24 @@ let pendingCheckpoint = null;
 // under the one-evidence-standard gate and need no scrub.
 const RECORD_VERSION = 2;
 
+// ── panes — the workspace is the default surface; research is opt-in ────
+
+function showWorkspacePane() {
+  els.researchEl.hidden = true;
+  els.workspaceEl.hidden = false;
+}
+
+function showResearchPane() {
+  els.workspaceEl.hidden = true;
+  els.researchEl.hidden = false;
+}
+
 function showScreen(name) {
   for (const [key, el] of Object.entries(els.screens)) {
     el.hidden = key !== name;
   }
+  // "Back to meeting desk" stays available while a run is NOT in flight.
+  els.btnWorkspace.hidden = name === "run";
   try {
     const order = { form: 0, run: 1, brief: 2, error: 0 };
     const steps = els.stepper?.querySelectorAll(".step") ?? [];
@@ -132,38 +164,61 @@ async function boot() {
     return;
   }
 
-  let task = { status: "none" };
-  try {
-    task = await withTimeout(
-      readActiveTask(anna),
-      bootMs(),
-      "reading your saved work",
-    );
-  } catch {
-    startupFail("Could not read your saved work.");
-    return;
-  }
-
   try {
     anna.window?.set_title?.({ title: "Doorknock" });
   } catch { /* cosmetic */ }
 
   els.startupPanel.hidden = true;
   els.root.hidden = false;
+
+  // The meeting workspace mounts FIRST and exactly once — a broken research
+  // checkpoint or library read can never block the manual desk.
+  workspace = mountWorkspace(els.workspaceEl, {
+    store: annaMeetingStore(anna),
+    storageLabel: "your Anna app storage",
+    onResearch(req) {
+      // deliberate transition only — subject/time/type, never notes/evidence
+      prefillRequest({ subject: req.subject, kind: req.kind, meetingAt: req.meetingAt, notes: "" });
+      if (!req.meetingAt) els.when.value = "";
+      showResearchPane();
+      showScreen("form");
+    },
+  });
+
   wireForm();
   wireButtons();
   wireEntryPayload();
 
-  if (task.status === "valid") {
-    pendingCheckpoint = task.checkpoint;
-    offerResume(task.checkpoint);
-  } else if (task.status === "corrupt") {
-    offerCorrupt();
-  }
-
-  showScreen("form");
+  // Legacy research state is read independently — failures are nonblocking
+  // and reported inside the research pane with a retry, never at startup.
+  withTimeout(readActiveTask(anna), bootMs(), "reading your saved work")
+    .then((task) => {
+      if (task.status === "valid") {
+        pendingCheckpoint = task.checkpoint;
+        offerResume(task.checkpoint);
+      } else if (task.status === "corrupt") {
+        offerCorrupt();
+      }
+    })
+    .catch(() => {
+      els.resumeText.textContent =
+        "The interrupted-run checkpoint could not be read — it has been left untouched.";
+      els.btnResume.hidden = true;
+      els.btnStartOver.hidden = true;
+      els.btnDiscard.hidden = true;
+      els.resumeBanner.hidden = false;
+    });
   refreshLastBrief();
   refreshLibrary();
+  showScreen("form");
+
+  // Workspace is the default surface; ?research=1 deep-links the legacy desk
+  // for regression QA and direct links.
+  if (!new URLSearchParams(location.search).has("research")) {
+    showWorkspacePane();
+  } else {
+    showResearchPane();
+  }
 }
 
 // ── entry payload — prefill only, never starts a run ────────────────────
@@ -202,12 +257,25 @@ function applyEntryPayload(payload) {
       scrolled = true;
     }
   }
-  if (typeof payload.subject === "string") els.subject.value = payload.subject.slice(0, 120);
-  if (typeof payload.kind === "string" && MEETING_KINDS.includes(payload.kind)) {
-    els.kind.value = payload.kind;
+  if (!scrolled) {
+    // Workspace-first arrivals prefill an UNSAVED meeting draft — subject,
+    // kind and an optional explicit time only. Nothing is saved or run; a
+    // dirty draft is protected by the workspace's own leave guard.
+    const seed = {};
+    if (typeof payload.subject === "string") seed.subject = payload.subject.slice(0, 120);
+    if (typeof payload.kind === "string" && MEETING_KINDS.includes(payload.kind)) seed.kind = payload.kind;
+    if (typeof payload.meetingAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(payload.meetingAt)) {
+      seed.meetingAt = payload.meetingAt.slice(0, 16);
+    }
+    if (Object.keys(seed).length) {
+      showWorkspacePane();
+      workspace?.prefill(seed);
+      return;
+    }
+    // An empty payload (a bare mention) keeps the meeting desk — it must
+    // not yank the person into the optional research form.
+    showWorkspacePane();
   }
-  if (typeof payload.notes === "string") els.notes.value = payload.notes.slice(0, 600);
-  if (!scrolled) showScreen("form");
 }
 
 function wireEntryPayload() {
@@ -231,7 +299,8 @@ function offerResume(cp) {
   els.resumeBanner.hidden = false;
 
   els.btnResume.onclick = () => {
-    els.resumeBanner.hidden = true;
+    // The banner stays until the paid step is actually approved — a
+    // cancelled confirmation must leave the resume controls intact.
     prefillRequest(cp.request);
     startRun(cp.request, drafting ? cp.rounds : null);
   };
@@ -353,6 +422,9 @@ function wireButtons() {
   } catch { /* nav is progressive enhancement */ }
   els.btnExampleShopify.onclick = () => prefillExample("Shopify", "partnership");
   els.btnExampleMonzo.onclick = () => prefillExample("Monzo", "general");
+  els.btnWorkspace.onclick = () => showWorkspacePane();
+  els.btnLibraryRetry.onclick = () => void refreshLibrary();
+  els.btnUseInMeeting.onclick = () => void offerImport();
   els.btnSaveRetry.onclick = async () => {
     if (!currentBrief) return;
     els.btnSaveRetry.disabled = true;
@@ -365,9 +437,147 @@ function wireButtons() {
   };
 }
 
+// ── "Use in meeting" — reviewed research into the manual workspace ──────
+
+/** Count importable developments on the currently rendered brief. */
+function importableCount(record) {
+  if (!record?.briefing?.keyDevelopments) return 0;
+  const allowed = new Set(record.sources ?? []);
+  return record.briefing.keyDevelopments.filter((d) =>
+    (d?.sourceUrls ?? []).some((u) => allowed.has(u)),
+  ).length;
+}
+
+/** Confirm, then hand the reviewed material to the workspace — additive
+ *  only, never overwrites the current draft. */
+async function offerImport() {
+  if (!currentBrief || !workspace) return;
+  const n = importableCount(currentBrief);
+  if (!n) return;
+  const dlg = document.createElement("dialog");
+  dlg.className = "dk-dialog research-confirm";
+  const h = document.createElement("h2");
+  h.textContent = `Use in meeting?`;
+  const p = document.createElement("p");
+  p.className = "hint";
+  const target = workspace.current()?.subject?.trim() || "a new meeting";
+  p.textContent =
+    `Add ${n} source-traced development${n === 1 ? "" : "s"} to "${target}" as user-supplied evidence? ` +
+    `They'll be flagged as imported — check them against the original sources. Nothing else is copied.`;
+  const actions = document.createElement("div");
+  actions.className = "resume-actions";
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "knock small";
+  cancel.textContent = "Cancel";
+  const ok = document.createElement("button");
+  ok.type = "button";
+  ok.className = "knock";
+  ok.textContent = "Add to meeting";
+  actions.append(cancel, ok);
+  dlg.append(h, p, actions);
+  document.body.append(dlg);
+  const done = () => {
+    dlg.close();
+    dlg.remove();
+  };
+  cancel.onclick = done;
+  dlg.addEventListener("cancel", done, { once: true });
+  ok.onclick = () => {
+    done();
+    const added = workspace.importBrief({
+      briefing: currentBrief.briefing,
+      sources: currentBrief.sources,
+      subject: currentBrief.request?.subject,
+      meetingAt: currentBrief.request?.meetingAt,
+      kind: currentBrief.request?.kind,
+    });
+    if (added) showWorkspacePane();
+  };
+  dlg.showModal();
+  cancel.focus();
+}
+
+// ── research billing confirmation — every billable path stops here ──────
+
+/** Show the estimate dialog. It opens immediately with the reviewed fields
+ *  and a progress line while the model catalog is read (bounded); Cancel is
+ *  always available and a late catalog reply is ignored once the dialog has
+ *  resolved. Resolves true only on the explicit "Start research" action —
+ *  on cancel/escape nothing is written and no checkpoint is touched. */
+function showResearchConfirm(req, resume) {
+  return new Promise((resolve) => {
+    els.rcTitle.textContent = resume ? "Resume this research?" : "Start research?";
+    // The request is disclosed verbatim — notes are never elided.
+    els.rcSummary.textContent =
+      `${req.subject} · ${req.meetingAt || "unscheduled"} · ${req.kind}` +
+      (req.notes ? ` — notes: “${req.notes}”` : "");
+    els.rcEstimate.replaceChildren();
+    els.rcNote.textContent = "Reading model prices…";
+    const row = (k, v) => {
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.textContent = v;
+      els.rcEstimate.append(dt, dd);
+    };
+    els.btnResearchConfirm.hidden = true;
+    els.btnResearchConfirm.disabled = true;
+    let alive = true;
+    const done = (value) => {
+      alive = false;
+      try { els.researchConfirm.close(); } catch { /* already closed */ }
+      resolve(value);
+    };
+    els.btnResearchConfirm.onclick = () => done(true);
+    els.btnResearchCancel.onclick = () => done(false);
+    els.researchConfirm.oncancel = () => done(false); // single handler — Escape/backdrop
+    els.researchConfirm.showModal();
+    els.btnResearchCancel.focus(); // default focus is Cancel — never confirm
+    (async () => {
+      let est = null;
+      try {
+        const catalog = unwrap(await withTimeout(
+          anna.llm.catalog({ serviceType: "text" }),
+          8000,
+          "reading model prices",
+        ));
+        est = estimateResearch(preferredPricing(catalog), resume);
+      } catch { /* pricing stays unavailable */ }
+      if (!alive) return; // cancelled while the catalog was in flight
+      if (!est) {
+        els.rcNote.textContent =
+          "Cost estimate unavailable — the model catalog could not be read or returned no CU pricing. Research can't start until pricing is readable. Nothing has been charged.";
+        return;
+      }
+      row("Managed searches", resume ? "0 (sweep already sealed)" : `${est.searches} × ~13.8 CU basic`);
+      row("Model calls", resume ? "drafts only — no re-search" : "plan + up to 2 drafts + 1 longer retry");
+      row("Tokens (high-usage scenario)", `${est.inputTokens.toLocaleString()} in / ${est.outputTokens.toLocaleString()} out`);
+      row("Estimate", `≈ ${est.cu} CU`);
+      els.rcNote.textContent = est.disclaimer;
+      els.btnResearchConfirm.hidden = false;
+      els.btnResearchConfirm.disabled = false;
+    })();
+  });
+}
+
+/** Guarded wrapper: show the confirm dialog and only then run. Not
+ *  reentrant; a cancelled confirm writes nothing and starts nothing. */
 async function startRun(req, sealedRounds) {
+  if (confirming) return;
+  confirming = true;
+  try {
+    const ok = await showResearchConfirm(req, Boolean(sealedRounds));
+    if (ok) void runConfirmed(req, sealedRounds);
+  } finally {
+    confirming = false;
+  }
+}
+
+async function runConfirmed(req, sealedRounds) {
   const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   activeRunId = runId;
+  els.resumeBanner.hidden = true; // approved — the resume prompt is consumed
   lastRequest = req;
   lastRounds = sealedRounds ?? null;
   els.feed.replaceChildren();
@@ -382,7 +592,17 @@ async function startRun(req, sealedRounds) {
     if (!sealedRounds) {
       await writeCheckpoint(anna, { v: 1, id: runId, stage: "sweeping", request: req }).catch(() => {});
     }
-    const result = await runBriefing(anna, req, emit, {
+    // Guard every provider invocation — after Cancel/abandon no new
+    // searches or drafts may start, even mid-pipeline.
+    const current = () => {
+      if (activeRunId !== runId) throw new PipelineError("cancelled", "Research cancelled.");
+    };
+    const guarded = {
+      ...anna,
+      web: { ...anna.web, search: (args) => { current(); return anna.web.search(args); } },
+      llm: { ...anna.llm, complete: (args) => { current(); return anna.llm.complete(args); } },
+    };
+    const result = await runBriefing(guarded, req, emit, {
       rounds: sealedRounds ?? undefined,
       sweepSealed: async (rounds) => {
         if (activeRunId !== runId) return; // an abandoned run writes nothing
@@ -421,7 +641,7 @@ async function startRun(req, sealedRounds) {
     refreshLastBrief();
     refreshLibrary();
   } catch (e) {
-    if (activeRunId !== runId) return;
+    if (activeRunId !== runId) return; // cancelled — the run is already abandoned
     const msg =
       e instanceof PipelineError
         ? e.message
@@ -631,6 +851,7 @@ function renderBrief(raw) {
   if (verdict?.verdictLine) els.doc.append(el("p", "colophon", verdict.verdictLine));
 
   currentBrief = record;
+  els.btnUseInMeeting.disabled = importableCount(record) === 0;
   showScreen("brief");
   try {
     const subj = record.request?.subject ? ` — ${record.request.subject}` : "";
@@ -661,6 +882,7 @@ function prefillExample(subject, kind) {
 async function refreshLibrary() {
   try {
     const items = await listBriefs(anna);
+    els.libraryError.hidden = true;
     if (!items.length) {
       els.libraryCard.hidden = true;
       return;
@@ -701,7 +923,9 @@ async function refreshLibrary() {
     }
     els.libraryCard.hidden = false;
   } catch {
-    els.libraryCard.hidden = true; // library never blocks the form
+    // A failed research-pane read is visible with a retry — never blocking.
+    els.libraryError.hidden = false;
+    els.libraryCard.hidden = false;
   }
 }
 

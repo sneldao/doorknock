@@ -9,7 +9,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -17,6 +17,7 @@ const output = join(here, "../listing");
 const SESSION = "doorknock-anna-listing";
 const PORT = "4621";
 const BASE = `http://127.0.0.1:${PORT}`;
+const RESEARCH = `${BASE}/?research=1`; // research pane — the workspace is the default
 const cli = async (...a) => (await run("agent-browser", ["--session", SESSION, ...a])).stdout.trim();
 const post = (p, b) => fetch(`${BASE}${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,7 +65,7 @@ async function runRecording(name, shots) {
   const replies = rec.replies.map((r) => ({ text: r.content.text, stopReason: r.stopReason ?? "endTurn" }));
   if ((shots.running ?? []).length && replies.length > 1) replies[1].delayMs = 1200; // hold the run screen for the capture
   await post("/__script", { responses: replies });
-  await cli("open", BASE);
+  await cli("open", RESEARCH);
   await waitScreen("screen-form");
   await freezeClock(rec.recordedAt);
   const req = rec.request;
@@ -76,6 +77,13 @@ async function runRecording(name, shots) {
     return true}`);
   for (const [n, w, h] of shots.before ?? []) await shot(n, "screen-form", w, h);
   await fev('d=>{d.getElementById("brief-form").requestSubmit();return true}');
+  // the run only starts after the explicit confirmation inside the dialog —
+  // wait until the estimate has loaded and the button is actually enabled
+  for (let i = 0; i < 60; i += 1) {
+    if (await fev('d=>{const b=d.getElementById("confirm-research");return !!(d.getElementById("research-confirm").open&&b&&!b.hidden&&!b.disabled)}')) break;
+    await sleep(250);
+  }
+  await fev('d=>{const b=d.getElementById("confirm-research");if(!b||b.hidden||b.disabled)throw new Error("confirm button not ready");b.click();return true}');
   for (const [n, w, h] of shots.running ?? []) { await sleep(200); await shot(n, "screen-run", w, h).catch(() => {}); }
   await waitScreen("screen-brief", 120);
   for (const [n, w, h] of shots.result) await shot(n, "screen-brief", w, h);
@@ -92,7 +100,6 @@ try {
     server.stdout.on("data", (d) => { if (String(d).includes("fake host on")) { clearTimeout(t); resolve(); } });
   });
   await mkdir(output, { recursive: true });
-  await rm(join(here, "../listing/candidate"), { recursive: true, force: true });
   await cli("open", "about:blank");
   await cli("set", "media", "light"); // the listing is the paper sheet, not dark mode
 

@@ -30,6 +30,12 @@ export function fakeAnna({ search, llm } = {}) {
           .map((key) => ({ key })),
         next_cursor: null,
       }),
+      delete: async ({ key }) => {
+        calls.del = calls.del ?? [];
+        calls.del.push(key);
+        store.delete(key);
+        return {};
+      },
     },
     web: {
       search: async (args) => {
@@ -42,6 +48,17 @@ export function fakeAnna({ search, llm } = {}) {
         calls.llm.push(req);
         return llm ? llm(req) : { content: { type: "text", text: "{}" }, stopReason: "endTurn" };
       },
+      // Catalog fixture: one CU-priced model marked as the user preference.
+      catalog: async () => ({
+        models: [
+          {
+            id: "fake-model-1",
+            name: "Fake Flash",
+            isUserPreferred: true,
+            pricing: { unit: "per_million_tokens", inputCU: 12, outputCU: 60 },
+          },
+        ],
+      }),
     },
     window: {
       set_title: async () => ({}),

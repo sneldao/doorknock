@@ -1,42 +1,51 @@
 # Doorknock — Privacy & Data Handling
 
-Doorknock runs entirely inside the Anna App runtime. It has no server of its
-own, no database, no analytics, and no third-party API keys.
-
-## What it sends
-
-| Call | Payload | Goes to |
-|---|---|---|
-| `web.search` | the subject name, the meeting type, and generated query strings | Anna's host-managed search provider (routed by the Anna host) |
-| `llm.complete` | the prompt built from the search snippets | the model configured on your Anna account / your BYOK key |
-
-Nothing else leaves the app. No email address, calendar, contacts, or account
-data is read — Doorknock never requests those scopes.
+Doorknock runs inside the Anna App runtime. It has no server of its own, no
+third-party database, no analytics, and no API keys. Storage is Anna
+**host-managed** — records live in the app's bucket through the Anna host, so
+they are held by the platform, not only on your device.
 
 ## What it stores
 
-Only in the app's own Anna storage bucket on the account that installed it:
+In the app's own Anna storage bucket on the account that installed it:
 
-- `briefs/<timestamp>` — the finished brief record (query plan, search hits,
-  drafted sections, the audit verdict, cited URLs).
-- `briefs/last` — a pointer to the newest brief.
-- `doorknock/active-task` — a checkpoint written while a run is in flight so a
-  closed window can resume without paying for the sweep twice. Cleared when
-  the run completes.
+- `meetings/<id>` — meeting workspace records you create: objective, people,
+  agenda, time budget, question playbook, the excerpts and citations you
+  paste in, decisions, actions and due dates.
+- `briefs/<timestamp>`, `briefs/last`, `doorknock/active-task` — research
+  run records. `briefs/` holds generated briefs (including resumed runs) and
+  is still written by the optional research path; `active-task` seals an
+  interrupted run so it can resume. They are never migrated into `meetings/`.
 
-There is no cross-account access, no sharing, and no server-side copy.
+There is no cross-account access and no sharing between apps.
 
 ## Retention
 
-Briefs stay until you remove the app (or the host clears its storage). There is
-no automatic deletion and no expiry. The library screen lists what is stored.
+`meetings/` records have no automatic expiry — they stay until you delete
+them, and deletion is always behind an explicit confirmation.
 
-## Third parties
+## What it sends
 
-Search results are fetched at run time and cited by URL; Doorknock does not
-fetch the pages themselves or send them anywhere else. The drafting model is
-whatever your Anna account is configured to use — its own terms apply to the
-prompt content.
+The manual workspace path (agenda, evidence, timer, decisions, carry-over)
+makes **no model or search calls** — its only network traffic is the Anna
+host storage above.
+
+If you explicitly start the optional research step, and only after reviewing
+the dedicated research fields:
+
+| Call | Payload | Goes to |
+|---|---|---|
+| `web.search` | the reviewed research fields and generated query strings | Anna's host-managed search provider (routed by the Anna host, your quota) |
+| `llm.complete` | the prompt — which includes the submitted fields plus the search snippets | the model configured on your Anna account / your BYOK key |
+
+Private meeting notes are **never** transferred into a research request
+automatically. Every research attempt — including retries and resumes —
+requires confirmation first, with an upfront CU estimate. Anna reports CU;
+how that maps to the publishing-standard Energy bands is **unconfirmed** —
+no Energy figure is claimed.
+
+No email address, calendar, contacts, or account data is read — Doorknock
+never requests those scopes.
 
 ## Contact
 

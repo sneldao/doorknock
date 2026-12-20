@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT || 4621);
 const kv = new Map();
 const llmCalls = [];
 const searchCalls = [];
-const kvFaults = { get: {}, set: {}, list: {} };
+const kvFaults = { get: {}, set: {}, list: {}, delete: {} };
 const kvDelays = {};
 let entryPayload = null;
 let startup = { fail: false, delayMs: 0, hang: false };
@@ -54,6 +54,10 @@ const server = createServer(async (req, res) => {
       return json({ ok: true, result: null });
     }
     if (op === "list") return json({ items: [...kv.keys()].filter((k) => k.startsWith(args.prefix || "")).map((key) => ({ key })) });
+    if (op === "delete") {
+      kv.delete(key);
+      return json({ ok: true, result: null });
+    }
   }
   if (url.pathname === "/__search") {
     const args = await body();
