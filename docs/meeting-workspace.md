@@ -4,9 +4,9 @@ Doorknock is an evidence-backed workspace for important meetings. Prepare an age
 
 ## What changed
 
-Anna rejected v0.2.2 (app 938, version 3110) on 14 December 2026 for lack of standalone utility, not a new reproducible bug. v1.0 is a local redesign, not published or submitted. The [publishing standards](https://anna.partners/docs#apppublish), effective 9 December 2026, supersede the earlier review assumptions.
+Anna rejected v0.2.2 (app 938, version 3110) on 14 December 2026 for lack of standalone utility, not a new reproducible bug. The [publishing standards](https://anna.partners/docs#apppublish), effective 9 December 2026, supersede the earlier review assumptions.
 
-The v1.0 workflow described here is a **local development release candidate** — it is not deployed, not submitted, and not claimed to pass review. Nothing in this document asserts measured Energy consumption; real-host verification is part of the checklist below, and no consumption number is claimed until that runs.
+**v1.0.2 was cut and submitted for review on 20 December 2026 — the app is `pending_review`.** The Tier-3 fresh-install pass ran on the real host before submission and is the verification record for everything below; see `docs/plan/anna-app-builder.md` for the run log. No Energy consumption figure is claimed anywhere in this document — CU consumption was measured, the CU↔Energy mapping remains unconfirmed.
 
 ## One meeting, no model
 
@@ -43,7 +43,7 @@ Consumption follows the official publishing-standard Energy bands:
 - Estimates are shown **upfront and visually** as a **CU estimate — not a confirmed Energy figure** — computed from the host catalog pricing plus basic searches, with assumptions spelled out; no fabricated conversion rate or flat charge.
 - Reported figures are a **three-run average with ±15% tolerance**.
 
-How Anna's **CU quota** maps to the **Energy** bands is explicitly unconfirmed — do not equate them or claim a conversion until verified on a real host. Whether the "3 release cycles then 14-day cooldown" rule applies to this app is likewise **not confirmed** — verify before resubmission. No Energy consumption figure is claimed anywhere in this document.
+How Anna's **CU quota** maps to the **Energy** bands is explicitly unconfirmed — do not equate them or claim a conversion until verified on a real host. Measured on the real host (20 December 2026): a full successful research run cost ~42 CU against the free plan's 250 CU/month base quota; two incomplete runs cost ~7.6 CU each. If CU mapped 1:1 to Energy, a full run would sit above the ≤20 Tier-2 band — the mapping is genuinely unknown and the in-app disclosure says so. The "3 release cycles then 14-day cooldown" question is answered empirically: `submit-review` accepted v1.0.2 on first use, so no cooldown applied to this app. No Energy consumption figure is claimed anywhere in this document.
 
 ## Review checklist
 

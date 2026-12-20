@@ -1,13 +1,79 @@
 # Anna Founding Builder Program — Doorknock plan
 
-> **Status:** v0.2.2 (app 938, version 3110) was **rejected on
-> 14 December 2026** for lack of standalone utility — not a reproducible bug.
-> The v1.0 direction is the standalone meeting workspace described in
-> [../meeting-workspace.md](../meeting-workspace.md); it is a local release
-> candidate, not published or submitted. The
-> [publishing standards](https://anna.partners/docs#apppublish) effective
-> 9 December 2026 supersede the review assumptions below. Everything under
-> this note is **historical** — kept for provenance, not the current plan.
+> **Status:** **v1.0.2 submitted for review on 20 December 2026 —
+> `pending_review`.** v1.0 is the standalone meeting workspace described in
+> [../meeting-workspace.md](../meeting-workspace.md). The full Tier-3
+> fresh-install pass ran on the real host before submission — the first time
+> any version has been submitted with it green. Run log below.
+> Everything under the horizontal rule is **historical** — kept for
+> provenance, not the current plan.
+
+## Tier-3 run log, v1.0.x (2026-12-20, real host)
+
+The pass that no previous version survived, in order:
+
+1. **Install.** v1.0.0/1.0.1/1.0.2 installed from the Developer Console; the
+   console's install button label names the latest cut but its tooltip
+   ("works on drafts") refers to the working-draft case only — cut versions
+   install exactly what they say.
+2. **Chat → workspace.** `#Doorknock` through the composer picker pins the
+   app to the session; "Prepare me for a customer pilot scoping meeting with
+   Meridian Logistics tomorrow morning" opened the window **prefilled with
+   the subject**. Natural phrasing *without* the mention does not route to
+   the app — the host answered inline and cross-sold Brume instead.
+   Discoverability is host-controlled; the mention is the reliable path.
+3. **Manual flow.** People, objective, opening line, sales playbook (agenda
+   0/30 → 30/30), Prep 3/4, "Saved." — all zero-Energy.
+4. **Persistence.** The saved meeting survived two version upgrades
+   (v1.0.0 → v1.0.2) and window reloads. A v0.x-era interrupted Shopify
+   research run also surfaced in the resume banner — storage is keyed by
+   app, not version, exactly as designed.
+5. **Research, weak model.** With the account on GLM 5.3 Flash (Nebius BYOK):
+   catalog read → confirm dialog → sweep (4 queries, 8 hits) → draft →
+   truncation retry → **auditor rejected at 0% grounding** → honest
+   "desk stopped, no brief saved" terminal state. The failure path is the
+   product working as designed.
+6. **Research, capable model.** With Claude Haiku 4.5 as a fresh
+   `api.anthropic.com` BYOK entry: sweep fetched 10 sources, the brief
+   passed the auditor and rendered with citations, and **USE IN MEETING**
+   created a new workspace meeting with the development imported as
+   user-flagged evidence carrying the real source URL.
+7. **Cost.** Free plan is 250 CU/month base. A full successful run cost
+   ~42 CU; the two stopped runs cost ~7.6 CU each (cheap search fallback
+   serving). Hosted-model "credits" are a separate, empty balance —
+   hosted Gemini/Claude models fail 402 regardless of CU, so BYOK is the
+   only path on this account. The navbar's "– credits left" refers to that
+   separate balance, not the CU quota.
+
+**Bug found and fixed by the pass:** `anna.llm.catalog` returns 28 priced
+models but flags **none** as `isUserPreferred` when the user's model is
+BYOK (outside the hosted catalog), so the v1.0.0 estimate hard-blocked all
+research for BYOK users. v1.0.2 falls back to the conservative composite of
+the highest catalog rates, labelled as an upper bound — never
+underestimates, never blocks. Evidence first: the failure was fast (not the
+8s timeout), so a diagnostic build (v1.0.1) read the exact catalog shape
+before the fix was designed.
+
+**BYOK provider note:** Anna's provider verification probe (`GET /models`)
+fails against `api.anthropic.com` — Anthropic requires the
+`anthropic-version` header a generic OpenAI-compat probe doesn't send — so
+the provider shows "Error" in settings. `POST /chat/completions` works with
+plain Bearer auth, which is all `llm.complete` uses; the model is fully
+functional despite the badge.
+
+**MAU qualification (forum topic 351, confirmed this session):** a
+qualified run needs a signed-in user completing the declared primary
+function with a meaningful, server-verifiable result; no universal marker —
+the full execution is weighed against the declared function. The research
+path is the unambiguous qualified activity; the manual workspace's standing
+is untested either way.
+
+**Open question for the review:** if CU maps 1:1 to Energy, a full research
+run (~42 CU) exceeds the ≤20 Tier-2 band. The mapping is officially
+unconfirmed; the in-app estimate discloses CU honestly and never claims a
+conversion.
+
+---
 
 Program: Anna (Anima AI OS) × DoraHacks — <https://dorahacks.io/hackathon/2349/detail> ·
 rules: [forum topic 205](https://forum.anna.partners/t/turn-your-ai-agents-apps-into-recurring-monthly-grants-join-the-anna-ai-os-founding-builder-program-up-to-80k-month-pool/205)
@@ -124,7 +190,7 @@ strong apps and a real user base for the product, not the grant.
     gate is untested on the default model
 - [ ] Re-run all ten subjects on Gemini when its quota allows
 - [x] Published and submitted for review (see Status)
-- [ ] Fresh-install Cloud Agent pass (steps in `anna/README.md`)
+- [x] Fresh-install Cloud Agent pass — ran green on v1.0.2, 2026-12-20 (run log at top of this file)
 - [ ] File the DoraHacks BUIDL (allowed while review is pending)
 
 Known limits: the name rules work on capitalised words, so three-letter

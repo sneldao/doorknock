@@ -164,19 +164,23 @@ signed `/photon/webhook` HTTP route is live, turn handling ignores agent
 senders, public-run selection/follow-up routing is implemented, generation
 is closed behind an exact Space allowlist plus a 3/day per-space rate
 limit, and messaging state stores only the opaque Space id/active run id.
-The Photon Beta project `doorknock` exists on the Free plan; no paid plan,
-SMS number, 10DLC registration, or dedicated line has been purchased.
+The Photon Beta project `doorknock` exists on the Free plan. The owner
+explicitly approved one number-only US SMS line at $2/month, paid from
+Photon credit; no paid plan, 10DLC registration, or dedicated line has been
+purchased, and the phone number itself is not recorded in the public docs.
 
 Verification so far is deliberately narrow: an unsigned webhook POST was
 rejected with 401, Photon's signed `webhook.ping` test answered HTTP 200
-through the real destination, a correctly signed synthetic `message.received`
-event was accepted, the component stored it, the turn handler wrote messaging
-state, and the expected help text reached the component outbox (the send
-then failed only because the smoke event used intentionally fake Photon
-ids). A real Telegram or email round trip is **not yet proven**. Telegram
-setup is pending the owner's Telegram-side bot-manager completion; hosted
-email creation is blocked because the organization has no card on file,
-and no card was added. Full privacy and test protocol:
+through the real destination, correctly signed synthetic `message.received`
+events were accepted, and the component exercised turn state plus outbound
+composition. On 2026-12-20 a real SMS `help` message arrived through the
+signed webhook, was marked handled, wrote real messaging Space state, and
+caused the correct help reply to be composed. Photon then refused outbound
+SMS with `409 SMS_CAMPAIGN_NOT_ELIGIBLE`, exactly as expected without an
+approved 10DLC campaign. Therefore SMS inbound ingestion is verified, but
+**no two-way messaging round trip is proven**. Telegram setup is still
+pending the owner's Telegram-side bot-manager completion; hosted email is
+not configured. Full privacy and test protocol:
 [`plan/photon-messaging.md`](plan/photon-messaging.md).
 
 ## Roadmap (weekly re-entries, same app)

@@ -1,6 +1,6 @@
 # Photon messaging pilot
 
-> Status: dev integration wired on 2026-12-19; no production channel is live yet.
+> Status: dev integration wired on 2026-12-19; SMS inbound is verified on dev, outbound SMS is blocked until 10DLC, and Telegram is still pending owner completion. No production channel is live.
 
 ## Product hypothesis
 
@@ -67,8 +67,10 @@ Non-secret identifiers only:
 - Convex HTTP endpoint: `https://bold-echidna-240.convex.site/photon/webhook`
 - Photon webhook destination: `pho_whd_01ma887nkjen8sq3d8fbb624s2`
   (`message.received`, API version `2026-07-01`)
-- Photon plan: Free; no paid plan, phone number, 10DLC registration, or
-  dedicated line has been purchased.
+- Photon plan: Free; one US local SMS number resource
+  (`pho_res_01ma8brb8vfzv84qfhhqv3n5dv`) has been purchased at $2/month using
+  organization credit. No paid plan, 10DLC registration, or dedicated line has
+  been purchased. The phone number itself is intentionally not recorded here.
 
 Secrets live only in Photon's control plane and the Convex deployment
 environment. They must not be committed or pasted into docs/logs. The temporary
@@ -116,19 +118,38 @@ After the bot is connected:
 6. only then test one synthetic public brief, for example:
    `brief me on ExampleCo tomorrow at 10am for a partnership discussion`.
 
+### SMS
+
+A US local number was purchased on 2026-12-19 with organization credit after
+the owner explicitly approved the number-only path. The carrier-activation
+notice later cleared. The first real SMS test on 2026-12-20 sent `help` from
+the owner's phone. Photon delivered it to the signed Convex webhook as an SMS
+message, the component marked it handled, and Doorknock touched real Space
+`pho_spc_3thcjgc5pyhzrvs3y1jzewxt42`.
+
+The correct help reply was composed in the component outbox, but Photon refused
+the outbound send with `409 SMS_CAMPAIGN_NOT_ELIGIBLE` because no approved
+10DLC campaign is assigned. SMS also does not support the component's
+mark-space-read operation (`422 OPERATION_UNAVAILABLE`). Neither failure is a
+product bug: they are expected consequences of the approved number-only scope.
+
+Therefore inbound SMS ingestion is proven; two-way SMS is not. Do not start
+10DLC brand/campaign registration casually: it requires public brand/website,
+opt-in, privacy-policy, sample-message, and keyword evidence, plus fees that
+are partly excluded from credit.
+
 ### Hosted email
 
-The Free plan advertises one hosted inbox, but the dashboard currently refuses
-creation because the organization has no card on file. No card was added and
-no billing change was made. Email remains the preferred second channel once
-the owner explicitly decides whether Photon may store a payment method.
+Hosted email is not configured in this slice. It remains the preferred second
+long-form channel after Telegram, but no inbox or domain has been created or
+tested.
 
 Do not use a real domain's existing MX records for email. If custom-domain
 email is ever preferred, use an unused subdomain and follow Photon's DNS guide.
 
 ## Verification evidence so far
 
-Dev-only verification completed on 2026-12-19:
+Dev-only verification completed on 2026-12-19/20:
 
 - `npx convex dev --once` installed the `photon` component and pushed the app
   functions cleanly to `bold-echidna-240`.
@@ -153,9 +174,15 @@ Dev-only verification completed on 2026-12-19:
   synthetic ids.
 - `tests/convex/runs.vitest.ts` covers the messaging Space state round trip and
   proves `publicRunMeta` hides owner-private briefs.
+- A real SMS `help` message reached the component as platform `sms`, was marked
+  handled, and caused the correct help response to be composed. The outbound
+  send then failed with the expected `409 SMS_CAMPAIGN_NOT_ELIGIBLE` because
+  no 10DLC campaign exists.
 
-Not yet proven: a real Telegram/email inbound message, a real outbound Photon
-delivery, generation against an enrolled Space, or production deployment.
+Not yet proven: a real Telegram/email inbound message, any real outbound
+Photon delivery, generation against an enrolled Space, or production
+deployment. SMS inbound is proven; SMS outbound remains unavailable until
+10DLC.
 
 ## First real end-to-end test protocol
 
@@ -176,7 +203,7 @@ Use synthetic/non-confidential input only.
 
 ## Explicit non-goals for this slice
 
-- no SMS or 10DLC registration;
+- no 10DLC registration or expectation of outbound SMS delivery;
 - no dedicated iMessage/WhatsApp line;
 - no paid Photon upgrade;
 - no private meeting content;

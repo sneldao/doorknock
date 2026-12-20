@@ -13,14 +13,14 @@
 - **Auth:** WorkOS
 - **AI models:** nvidia/nemotron-3-super-120b-a12b
 - **Started:** 2026-11-15T03:38:27Z
-- **Last updated:** 2026-12-19T23:04:30Z
+- **Last updated:** 2026-12-20T14:02:44Z
 
 ## Partner evidence
 
 - **Convex:** durable briefing storage — schema, index-backed queries, upsert mutations, cleanup cron (`convex/schema.ts`, `convex/runs.ts`, `convex/crons.ts`)
 - **WorkOS:** optional AuthKit sign-in; signed-in runs carry the user id and the library filters to your briefs (`src/proxy.ts`, `src/app/auth/callback/route.ts`)
 - **Firecrawl:** additive web+news sweep round whose hits join the sealed research transcript the auditor gates against (`src/lib/firecrawl.ts`, `src/lib/crew.ts`)
-- **Photon:** dev-only signed webhook ingestion, durable turn handling, and retried outbound outbox through the Photon Convex component; real channel delivery is not yet proven (`convex/photon.ts`, `convex/http.ts`, `convex/photonAgent.ts`)
+- **Photon:** dev-only signed webhook ingestion, durable turn handling, and retried outbound outbox through the Photon Convex component; real SMS inbound is verified, while outbound SMS is intentionally blocked pending 10DLC and a Telegram round trip is not yet proven (`convex/photon.ts`, `convex/http.ts`, `convex/photonAgent.ts`)
 - **Sentry:** server and client error capture, DSN-guarded init, wired into brief/verify error paths (`src/instrumentation.ts`, `src/lib/sentry-capture.ts`)
 
 ## Log
@@ -47,4 +47,14 @@ Photon's signed webhook test event answered HTTP 200 through the real destinatio
 archived run, `summary` produced the live extracted answer in the outbox, and an
 unenrolled generation request was refused before research spend. No real
 Telegram/email round trip is proven yet
+(`convex/http.ts`, `convex/photonAgent.ts`, `convex/messagingStore.ts`).
+
+### 2026-12-20 - working tree
+Verified the first real Photon channel ingress on dev. After the owner-approved
+number-only SMS line finished carrier activation, a real `help` text arrived
+through the signed webhook as platform `sms`, the Photon component marked it
+handled, real messaging Space state was written, and the correct help reply
+was composed. Photon then refused outbound SMS with `409
+SMS_CAMPAIGN_NOT_ELIGIBLE` because no 10DLC campaign exists, so this is proof
+of inbound ingestion only — not a two-way SMS or Telegram round trip
 (`convex/http.ts`, `convex/photonAgent.ts`, `convex/messagingStore.ts`).
