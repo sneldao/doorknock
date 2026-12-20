@@ -1,0 +1,119 @@
+/*STYLE_PLACEHOLDER*/
+@font-face{font-family:"Fraunces";src:url("@FONT_FRAUNCES_N@") format("woff2");font-weight:100 900;font-style:normal;font-display:block}
+@font-face{font-family:"Fraunces";src:url("@FONT_FRAUNCES_I@") format("woff2");font-weight:100 900;font-style:italic;font-display:block}
+@font-face{font-family:"JetBrains Mono";src:url("@FONT_MONO@") format("woff2");font-weight:100 800;font-style:normal;font-display:block}
+
+:root{--paper:#f7f1e3;--ink:#25322b;--green:#235742;--deep:#143c30;--brass:#d9a441;--rust:#a34a2a}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#1c211c;font-family:Fraunces,Georgia,serif;display:grid;place-items:center;min-height:100vh}
+main{display:flex;flex-direction:column;align-items:center;gap:10px}
+.viewport{position:relative;width:min(1280px,100vw,calc((100dvh - 82px)*16/9));height:auto;aspect-ratio:16/9;cursor:pointer;overflow:hidden;border-radius:6px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+
+#film{transform-origin:0 0}
+#film,.shot{display:block;position:absolute;inset:0;top:0!important;left:0!important;right:auto!important;width:1280px;height:720px;overflow:hidden}
+[hidden]{display:none!important}
+.shot{background:var(--paper);color:var(--ink);font:500 64px/1.04 Fraunces,Georgia,serif}
+.label{font:600 22px/1.3 "JetBrains Mono",monospace;letter-spacing:.085em;text-transform:uppercase}
+.col{position:absolute;top:0;bottom:0;padding:72px 0}
+.col.left{left:84px;width:600px}
+.col.right{right:72px;width:560px}
+
+.grain{position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cpath d='M12 30q30-6 52 2M80 24q22-4 40 3M18 74q34-8 60-1M90 66q26-5 42 4M10 116q28-7 56 0M78 110q30-6 52 3' stroke='%2325322b' stroke-opacity='.05' fill='none' stroke-width='1.4'/%3E%3Ccircle cx='34' cy='52' r='1' fill='%2325322b' fill-opacity='.05'/%3E%3Ccircle cx='104' cy='94' r='1' fill='%2325322b' fill-opacity='.05'/%3E%3C/svg%3E")}
+
+/* ── Shot 1 · promise ── */
+.kicker{color:var(--rust);margin-bottom:38px}
+.kicker.light{color:var(--rust);margin-bottom:0}
+.headline{font-size:98px;font-weight:560;letter-spacing:-.015em}
+.headline em{font-style:italic;color:var(--green)}
+.headline.mid{font-size:64px;line-height:1.08}
+.headline.mid em{color:var(--green);font-style:italic}
+.question{margin-top:34px;font-size:48px;font-weight:480;line-height:1.16;color:#3d4a41}
+.pad{position:absolute;top:96px;right:10px;width:470px;height:380px;background:linear-gradient(#fdf7e7,#f4ecd6);border:1.5px solid #d8cba4;border-radius:6px;box-shadow:0 18px 40px rgba(58,44,20,.28),inset 0 0 0 8px rgba(255,255,255,.35);padding:44px 40px}
+.pad-bind{position:absolute;left:26px;top:0;bottom:0;width:3px;border-left:3px solid var(--deep);border-right:3px solid var(--deep)}
+.pad-num{font-size:88px;font-weight:640;color:var(--deep)}
+.pad-num span{font-size:34px;font-weight:500;letter-spacing:.02em}
+.pad-cap{font:italic 500 34px/1.2 Fraunces,Georgia,serif;color:#5a6a5e;margin-top:6px}
+.pad-rules{position:absolute;left:40px;right:40px;top:236px;bottom:36px;background:repeating-linear-gradient(#c9a23f 0 2px,transparent 2px 34px);opacity:.55;border-top:2px solid #983e2c}
+.ticket{position:absolute;width:170px;height:74px;background:#fff6df;border:1.5px solid #cdbf95;border-radius:4px;box-shadow:0 8px 18px rgba(58,44,20,.3);display:flex;align-items:center;gap:10px;padding:0 18px;font:600 24px/1 "JetBrains Mono",monospace;color:var(--ink)}
+.ticket i{font-style:normal;color:var(--green);font-size:30px;transform:rotate(-6deg)}
+.ticket::before{content:"";position:absolute;left:-2px;top:0;bottom:0;width:10px;background:radial-gradient(circle at 0 6px,var(--paper) 3px,transparent 3.6px) 0 0/10px 12px repeat-y}
+.t1{left:-42px;top:212px;animation:land 1.25s cubic-bezier(.2,.7,.25,1) both}
+.t2{left:112px;top:238px;transform:rotate(3deg);animation:land2 1.85s cubic-bezier(.2,.7,.25,1) both}
+.t3{left:265px;top:206px;transform:rotate(-4deg);animation:land3 2.45s cubic-bezier(.2,.7,.25,1) both}
+@keyframes land{0%,16%{transform:translate(170px,-480px) rotate(19deg);opacity:0}26.1%{opacity:1}79.8%{transform:translate(-4px,7px) rotate(-2deg)}100%{transform:translate(0,0) rotate(-2deg);opacity:1}}
+@keyframes land2{0%,43.2%{transform:translate(220px,-480px) rotate(14deg);opacity:0}50%{opacity:1}86.4%{transform:translate(-4px,7px) rotate(4deg)}100%{transform:translate(0,0) rotate(3deg);opacity:1}}
+@keyframes land3{0%,57.1%{transform:translate(280px,-480px) rotate(22deg);opacity:0}62.2%{opacity:1}89.7%{transform:translate(-4px,7px) rotate(-5deg)}100%{transform:translate(0,0) rotate(-4deg);opacity:1}}
+.ownerslip{position:absolute;left:84px;bottom:78px;width:560px;height:96px;animation:slipup 4.2s cubic-bezier(.25,.8,.3,1) both}
+@keyframes slipup{0%,81%{transform:translateY(150px) rotate(-4deg);opacity:0}92.4%{opacity:1}100%{transform:none;opacity:1}}
+.slip-text{position:absolute;left:0;top:22px;font-size:38px;font-weight:500;white-space:nowrap}
+.oval{position:absolute;left:-30px;top:-2px;width:560px;height:96px;overflow:visible}
+.oval-path{stroke:var(--rust);stroke-width:3.4;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;opacity:.92;animation:drawOval 6.35s ease-in-out both}
+.pencil{position:absolute;left:-30px;top:1px;width:34px;height:78px;offset-anchor:50% 91%;offset-path:path("M290 12 C 470 4 552 22 548 45 C 544 74 420 86 286 84 C 150 82 12 70 12 44 C 12 20 130 8 288 10");offset-rotate:60deg;animation:pencilmotion 6.35s ease-in-out both}
+@keyframes drawOval{0%,78.7%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
+@keyframes drawUline{0%,83.5%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
+@keyframes pencilmotion{0%,78.7%{offset-distance:0%;opacity:0}80%{opacity:1}98%{opacity:1}100%{offset-distance:100%;opacity:0}}
+
+/* ── Shot 2 · survey ── */
+.felt{position:absolute;inset:0;background:radial-gradient(120% 120% at 30% 20%,#1d4a3a,var(--deep) 70%)}
+.curtain{position:absolute;inset:-2%;background:var(--paper);background-image:inherit;z-index:5;animation:curtainout .6s cubic-bezier(.6,.05,.35,1) 0s both;box-shadow:-18px 0 40px rgba(0,0,0,.35)}
+@keyframes curtainout{from{transform:translateX(0)}to{transform:translateX(106%)}}
+.clip{position:absolute;left:110px;top:65px;width:1060px;min-height:510px;background:linear-gradient(#fbf3df,#f2e8cf);border-radius:2px;box-shadow:0 26px 60px rgba(0,0,0,.45),inset 0 0 0 1px #e0d4ae;padding:58px 62px 48px;animation:clipdrop .6s cubic-bezier(.3,.7,.3,1) both;clip-path:polygon(0 2%,4% 0,97% 1%,100% 5%,99.4% 96%,96% 100%,3% 99%,0 95%)}
+@keyframes clipdrop{0%,8.3%{transform:translateY(-620px) rotate(-9deg);opacity:0}72.5%{opacity:1}86.3%{transform:translateY(8px) rotate(1deg)}100%{transform:translateY(0) rotate(-.6deg)}}
+.paperclip{position:absolute;top:-34px;left:330px;width:30px;height:80px;transform:rotate(14deg)}
+.stat-row{display:flex;gap:44px;align-items:center;margin-top:34px}
+.stat{font-size:168px;font-weight:680;color:var(--green);letter-spacing:-.02em;line-height:.95}
+.quote{flex:1;font-size:41px;font-weight:520;line-height:1.28;color:var(--ink);white-space:nowrap}
+.u-target{position:relative;white-space:nowrap}
+.uline{position:absolute;left:-8px;bottom:-14px;width:460px;height:22px;overflow:visible}
+.uline-path{stroke:var(--rust);stroke-width:3.2;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:drawUline 8.5s ease-in-out both}
+.attrib{margin-top:54px;font:600 27px/1.4 "JetBrains Mono",monospace;color:#6d5b2f;letter-spacing:.01em}
+.margin-note{position:absolute;right:120px;bottom:56px;width:690px;background:#fff4d8;border:1.5px solid #d8cba4;border-left:5px solid var(--rust);padding:20px 24px;font-size:31px;font-weight:540;line-height:1.3;white-space:nowrap;box-shadow:0 12px 26px rgba(0,0,0,.3);transform:rotate(1.6deg);animation:notein 8.3s cubic-bezier(.25,.8,.3,1) both}
+@keyframes notein{0%,91.6%{transform:translateX(460px) rotate(6deg);opacity:0}96.6%{opacity:1}100%{transform:rotate(1.6deg);opacity:1}}
+.pin-dot{position:absolute;top:-10px;left:-8px;width:20px;height:20px}
+.tear{position:absolute;inset:0;background:linear-gradient(to right,transparent 0 40px,var(--paper) 40px);z-index:6;transform:translateX(104%);animation:tearin 11s linear both}
+.tear svg{position:absolute;left:0;top:0;height:100%;width:44px}
+@keyframes tearin{0%,95.9%{transform:translateX(104%)}100%{transform:translateX(0)}}
+
+/* ── Shot 3 · witness ── */
+.witness{background:linear-gradient(#f7f1e3,#efe4c9)}
+.witness .left{display:flex;align-items:center}
+.chair-col{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:34px}
+.chair{width:330px;height:auto;filter:drop-shadow(0 16px 22px rgba(58,44,20,.3))}
+.letter{animation:letterlift 2.1s cubic-bezier(.25,.8,.3,1) both;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes letterlift{0%,42.9%{transform:translateY(14px) rotate(-2deg)}74.3%{transform:translateY(-16px) rotate(3deg)}100%{transform:translateY(-10px) rotate(1.5deg)}}
+.seal{animation:sealpop 2s cubic-bezier(.3,1.4,.4,1) both;transform-box:fill-box;transform-origin:center}
+@keyframes sealpop{0%,75%{transform:scale(0)}92.5%{transform:scale(1.25)}100%{transform:scale(1)}}
+.seal-ring{animation:ringout 2.5s ease-out both;transform-box:fill-box;transform-origin:center}
+@keyframes ringout{0%,60%{transform:scale(1);opacity:.9}100%{transform:scale(3.4);opacity:0}}
+.note-quote{max-width:550px;text-align:center}
+.note-quote p{font-size:34px;font-style:italic;font-weight:500;line-height:1.3}
+.note-quote footer{margin-top:18px;color:var(--rust);font-size:21px;letter-spacing:.05em;white-space:nowrap}
+.note-quote{animation:fadeup 1.8s ease-out both}
+@keyframes fadeup{0%,72.4%{transform:translateY(26px);opacity:0}100%{transform:none;opacity:1}}
+
+/* ── Shot 4 · threshold ── */
+.brand{top:200px}
+.wordmark{font-size:84px;font-weight:640;color:var(--deep);letter-spacing:-.01em}
+.tagline{margin-top:26px;font-size:42px;max-width:510px;line-height:1.15;font-weight:480;color:#3d4a41}
+.col.right.door-col{width:564px;right:65px;padding:0;perspective:1100px}
+.door{position:absolute;top:145px;left:0;width:564px;height:auto;z-index:2;animation:frameout 4.1s ease-in-out both}
+@keyframes frameout{0%,81%{opacity:1;transform:none}100%{opacity:0;transform:scale(1.24)}}
+.door-leaf{transform-box:fill-box;transform-origin:0% 50%;animation:leafswing 3.45s cubic-bezier(.55,.1,.35,1) both}
+@keyframes leafswing{0%,75.4%{transform:perspective(900px) rotateY(0);opacity:1}93.1%{opacity:1}100%{transform:perspective(900px) rotateY(72deg);opacity:0}}
+.knock-ring{transform-box:fill-box;transform-origin:50% 8%;animation:knock2 2.5s ease-in-out both}
+@keyframes knock2{0%,54%,90.8%,100%{transform:rotate(0)}58.6%{transform:rotate(-22deg)}63.2%{transform:rotate(9deg)}67.8%{transform:rotate(-20deg)}73.3%{transform:rotate(7deg)}78.8%{transform:rotate(-17deg)}85.3%{transform:rotate(4deg)}}
+.folder{position:absolute;top:135px;left:0;width:564px;height:440px;background:var(--paper);border:2px solid #d8cba4;box-shadow:0 18px 44px rgba(58,44,20,.3);z-index:1;animation:aperture 4.1s ease-in-out both;overflow:hidden}
+@keyframes aperture{0%,80%{clip-path:inset(110px 145px 40px)}100%{clip-path:inset(0)}}
+.table-window{position:absolute;left:15px;top:14px;width:530px;height:358px;overflow:hidden}
+.table-window ef-image{display:block;position:absolute;left:-130px;top:-220px;width:1280px;height:900px}
+.shot-cap{position:absolute;left:0;bottom:18px;width:100%;text-align:center;color:var(--deep);font-size:21px}
+
+/* ── controls ── */
+nav{display:flex;align-items:center;width:min(880px,96vw);gap:10px;background:#262c26;border:1px solid #3d4a41;border-radius:10px;padding:8px 12px;font:600 15px/1 "JetBrains Mono",monospace;color:#d8dccf}
+nav button{background:var(--green);color:#f7f1e3;border:1px solid #2f6b50;border-radius:7px;padding:8px 18px;font:inherit;cursor:pointer}
+nav button:hover{background:#2f6b50}
+nav button:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+nav input[type=range]{min-width:0;width:auto;flex:1;accent-color:var(--brass);cursor:pointer}
+@media(max-width:560px){nav{gap:6px;font-size:12px;padding:8px}nav output{min-width:0}nav button{padding:9px 8px}}
+nav output{min-width:110px;text-align:right;color:#a8b3a2}
+.nojs{max-width:640px;color:#d8dccf;font:500 18px/1.5 Fraunces,serif;padding:20px}

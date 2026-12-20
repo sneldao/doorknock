@@ -1,0 +1,77 @@
+{
+  "comment": "v6 demo cut. locals are cumulative (zero-gap jump cuts). demo starts at film 16.5s.",
+  "demoStart": 17.5,
+  "demoTotal": 41.4,
+  "segments": [
+    {
+      "v4in": 14.4,
+      "v4out": 19.2,
+      "local": 0.0,
+      "note": "interview: afternoon / key word standard"
+    },
+    {
+      "v4in": 21.75,
+      "v4out": 27.7,
+      "local": 4.8,
+      "note": "field notes: two weeks / both could be right"
+    },
+    {
+      "v4in": 28.0,
+      "v4out": 31.4,
+      "local": 10.75,
+      "note": "which approval process does our pilot need"
+    },
+    {
+      "v4in": 32.3,
+      "v4out": 34.7,
+      "local": 14.15,
+      "note": "pin that question to the agenda"
+    },
+    {
+      "v4in": 35.0,
+      "v4out": 37.4,
+      "local": 16.55,
+      "note": "both sources come with it"
+    },
+    {
+      "v4in": 38.7,
+      "v4out": 42.3,
+      "local": 18.95,
+      "note": "clock: asking instead of guessing"
+    },
+    {
+      "v4in": 44.55,
+      "v4out": 49.75,
+      "local": 22.55,
+      "note": "interested / three teams over capacity"
+    },
+    {
+      "v4in": 51.05,
+      "v4out": 56.2,
+      "local": 27.75,
+      "note": "two teams spare / Sam will confirm"
+    },
+    {
+      "v4in": 57.1,
+      "v4out": 60.9,
+      "local": 32.9,
+      "note": "stamp + put it on the record"
+    },
+    {
+      "v4in": 62.6,
+      "v4out": 67.3,
+      "local": 36.7,
+      "note": "follow-up review / nothing goes out"
+    }
+  ],
+  "question": {
+    "sourcein": 0,
+    "duration": 5,
+    "offset": 13.4
+  },
+  "closing": {
+    "sourcein": 68.9,
+    "duration": 4.85,
+    "offset": 58.65
+  }
+}

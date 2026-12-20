@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Three teams want in — Doorknock opening (silent prototype)</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<main>
+  <div class="viewport">
+    <ef-timegroup id="film" mode="sequence" fps="24" aria-label="Three teams want in">
+
+      <!-- ── Shot 1 · 0–8s · the promise ───────────────────────────── -->
+      <ef-timegroup class="shot promise" mode="fixed" duration="4s" data-rate="2">
+        <div class="grain" aria-hidden="true"></div>
+        <section class="col left">
+          <p class="label kicker">Fictional customer pilot · 30 days</p>
+          <h1 class="headline">Three teams<br><em>want in.</em></h1>
+          <p class="question">How many can we<br>actually support?</p>
+        </section>
+        <section class="col right">
+          <div class="pad">
+            <div class="pad-bind" aria-hidden="true"></div>
+            <p class="pad-num">100 <span>staff hours</span></p>
+            <p class="pad-cap">available</p>
+            <div class="pad-rules" aria-hidden="true"></div>
+            <div class="ticket t1"><b>TEAM A</b><i>✓</i></div>
+            <div class="ticket t2"><b>TEAM B</b><i>✓</i></div>
+            <div class="ticket t3"><b>TEAM C</b><i>✓</i></div>
+          </div>
+        </section>
+        <div class="ownerslip">
+          <span class="slip-text">Who will confirm the plan?</span>
+          <svg class="oval" viewBox="0 0 560 90" aria-hidden="true">
+            <path class="oval-path" d="M290 12 C 470 4 552 22 548 45 C 544 74 420 86 286 84 C 150 82 12 70 12 44 C 12 20 130 8 288 10" pathLength="1" fill="none"/>
+          </svg>
+          <svg class="pencil" viewBox="0 0 40 90" aria-hidden="true">
+            <path d="M10 8h20l4 54-14 20-14-20z" fill="#d9a441" stroke="#3a2c14" stroke-width="2"/>
+            <path d="M6 62l14 20 14-20z" fill="#f4e8cf" stroke="#3a2c14" stroke-width="2"/>
+            <path d="M17 74l3 8 3-8z" fill="#a34a2a"/>
+            <rect x="10" y="8" width="20" height="8" fill="#a34a2a" stroke="#3a2c14" stroke-width="1.5"/>
+          </svg>
+        </div>
+      </ef-timegroup>
+
+      <!-- ── Shot 2 · 8–19s · the survey ──────────────────────────── -->
+      <ef-timegroup class="shot survey" mode="fixed" duration="5s" data-rate="2.2">
+        <div class="felt" aria-hidden="true"></div>
+        <div class="curtain" aria-hidden="true"></div>
+        <article class="clip">
+          <svg class="paperclip" viewBox="0 0 30 80" aria-hidden="true">
+            <path d="M15 8v52a9 9 0 0 1-18 0V22a13 13 0 0 1 26 0v38" fill="none" stroke="#3a2c14" stroke-width="5" stroke-linecap="round"/>
+            <path d="M15 8v52a9 9 0 0 1-18 0V22a13 13 0 0 1 26 0v38" fill="none" stroke="#9aa3a0" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <p class="label kicker light">Of knowledge workers surveyed</p>
+          <div class="stat-row">
+            <p class="stat">54%</p>
+            <p class="quote">frequently left meetings<br>unclear about next steps<br>or <span class="u-target">who owned which task.<svg class="uline" viewBox="0 0 460 22" aria-hidden="true"><path class="uline-path" d="M6 14 C 140 8 320 10 454 12" pathLength="1" fill="none"/></svg></span></p>
+          </div>
+          <p class="attrib">Atlassian, 2024 · 5,000 knowledge workers surveyed</p>
+        </article>
+        <div class="margin-note">
+          <svg class="pin-dot" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="#983e2c" stroke="#3a2c14" stroke-width="2"/><circle cx="6" cy="6" r="2.2" fill="#d9a441"/></svg>
+          Who should we ask before we commit?
+        </div>
+        <div class="tear" aria-hidden="true"><svg viewBox="0 0 40 720" preserveAspectRatio="none"><path d="M0 0 L40 0 L40 720 L0 720 L4 700 10 668 3 642 12 610 6 578 14 540 5 505 15 468 7 430 16 396 8 360 14 322 5 288 13 250 6 214 15 178 8 142 14 108 5 74 12 40 4 18 Z" fill="#f7f1e3"/></svg></div>
+      </ef-timegroup>
+
+      <!-- ── Shot 4 · 24–30s · the threshold ──────────────────────── -->
+      <ef-timegroup class="shot threshold" mode="fixed" duration="4.5s" data-rate="1.33">
+        <div class="grain" aria-hidden="true"></div>
+        <section class="col left brand">
+          <p class="wordmark">Doorknock</p>
+          <p class="tagline">Check your pilot plan<br>before you commit.</p>
+        </section>
+        <section class="col right door-col">
+          <div class="folder" aria-hidden="true">
+            <div class="table-window"><ef-image src="@TABLE@" duration="4.5s"></ef-image></div>
+            <p class="label shot-cap">Northwind · fictional example</p>
+          </div>
+          <svg class="door" viewBox="0 0 300 220" aria-hidden="true">
+            <path d="M18 6h264v208H18zM76 52h148v158H76z" fill="#fff9e8" fill-rule="evenodd" stroke="#3a2c14" stroke-width="2.5"/>
+            <path d="M30 16h240v196H30zM76 52h148v158H76z" fill="#f2e8d0" fill-rule="evenodd" stroke="#3a2c14" stroke-width="1.5"/>
+                        <path d="M96 44a54 26 0 0 1 108 0z" fill="#e8e2d0" stroke="#3a2c14" stroke-width="2"/>
+            <path d="M104 42a46 20 0 0 1 92 0M150 20v22M122 26l8 16M178 26l-8 16" fill="none" stroke="#3a2c14" stroke-width="1.2"/>
+            <ellipse cx="150" cy="212" rx="120" ry="6" fill="#3a2c14" opacity=".3"/>
+            <g class="door-leaf">
+              <rect x="76" y="52" width="148" height="158" rx="2" fill="#235742" stroke="#3a2c14" stroke-width="2.5"/>
+              <rect x="78" y="54" width="144" height="4" fill="#3d7a5c" opacity=".9"/>
+              <rect x="76" y="52" width="148" height="6" rx="2" fill="#2f6b50" stroke="#3a2c14" stroke-width="1"/>
+              <rect x="88" y="64" width="56" height="60" rx="3" fill="#122b20" stroke="#3a2c14" stroke-width="1.6"/>
+              <rect x="156" y="64" width="56" height="60" rx="3" fill="#122b20" stroke="#3a2c14" stroke-width="1.6"/>
+              <rect x="88" y="134" width="56" height="62" rx="3" fill="#122b20" stroke="#3a2c14" stroke-width="1.6"/>
+              <rect x="156" y="134" width="56" height="62" rx="3" fill="#122b20" stroke="#3a2c14" stroke-width="1.6"/>
+              <rect x="120" y="60" width="60" height="20" rx="10" fill="#b8860b" stroke="#3a2c14" stroke-width="1.8"/><text x="150" y="74" text-anchor="middle" font-family="'JetBrains Mono',monospace" font-size="11" font-weight="700" fill="#3a2c14">D</text>
+              <circle cx="204" cy="133" r="6" fill="#e6b94e" stroke="#3a2c14" stroke-width="1.8"/>
+              <rect x="106" y="186" width="88" height="12" rx="6" fill="#b8860b" stroke="#3a2c14" stroke-width="1.8"/>
+              <rect x="112" y="189" width="76" height="6" rx="3" fill="#3a2c14"/>
+              <g class="knocker" transform="translate(121 82) scale(.82)">
+                <path d="M20 12q15-8 30 0l4 34q2 12-6 16H22q-8-4-6-16z" fill="#b8860b" stroke="#3a2c14" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M23 15q12-6 24 0l3 30q1 9-5 12H25q-6-3-5-12z" fill="#d4a437"/>
+                <path d="M24 27q4-4 8-1M40 25q5-3 8 1" fill="none" stroke="#3a2c14" stroke-width="2.5" stroke-linecap="round"/>
+                <circle cx="29" cy="33" r="4.2" fill="#fff9e8" stroke="#3a2c14" stroke-width="2"/>
+                <circle cx="45" cy="31" r="4.2" fill="#fff9e8" stroke="#3a2c14" stroke-width="2"/>
+                <circle cx="31" cy="33.5" r="1.8" fill="#1d211d"/>
+                <circle cx="47" cy="31.5" r="1.8" fill="#1d211d"/>
+                <g class="knock-ring">
+                  <path d="M35 40q-13 0-13 13t13 13 13-13-13-13z" fill="none" stroke="#3a2c14" stroke-width="4"/>
+                  <path d="M35 43q-10 0-10 10t10 10 10-10-10-10z" fill="none" stroke="#e6b94e" stroke-width="3"/>
+                  <circle cx="35" cy="40" r="4" fill="#8a6420" stroke="#3a2c14" stroke-width="2"/>
+                </g>
+              </g>
+            </g>
+            <g transform="translate(236 150)">
+              <path d="M0 40h34l-5 22H5z" fill="#983e2c" stroke="#3a2c14" stroke-width="1.8"/>
+              <path d="M17 40V8" stroke="#3a2c14" stroke-width="2"/>
+              <path d="M17 14q-12-14-20-4M17 8q10-16 20-8M17 22q-14-4-18 6M17 18q14-6 20 4" fill="none" stroke="#235742" stroke-width="3" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </section>
+      </ef-timegroup>
+
+      <!--FOLLOW-->
+
+    </ef-timegroup>
+  </div>
+  <nav aria-label="Playback">
+    <button id="toggle" type="button">Play</button>
+    <input id="bar" type="range" min="0" max="30" step="0.04" value="0" aria-label="Seconds">
+    <output id="time">0:00 / 0:30</output>
+    <button id="replay" type="button">Replay</button>
+  </nav>
+  <noscript><p class="nojs">Silent 30-second motion prototype: three teams want into a 30-day pilot with 100 staff hours available; 54% of surveyed knowledge workers often left meetings unsure of next steps or ownership; ask whose experience could change the plan; Doorknock — check the plan before you commit. Enable JavaScript to play.</p></noscript>
+</main>
+<!--PLAYER-->
+</body>
+</html>

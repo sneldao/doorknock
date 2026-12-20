@@ -1,0 +1,83 @@
+/* ── film additions: shots 5–7, captions, media chrome ── */
+
+#reel{position:absolute;inset:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden}
+
+/* captions sit below the demo window, centered, never covering the UI */
+ef-captions{position:absolute;left:120px;right:120px;bottom:8px;z-index:8;text-align:center;font:500 26px/1.35 Fraunces,Georgia,serif;color:var(--ink)}
+ef-captions.off{visibility:hidden}
+ef-captions-segment{background:none;padding:0}
+ef-captions-segment:has([style*=inline]){background:rgba(247,241,227,.9);padding:2px 14px;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+ef-captions-active-word{color:var(--rust)}
+
+/* ── Shot 5 · bridge ── */
+.bridge{background:var(--deep);color:var(--paper)}
+.bridge-kick{position:absolute;left:96px;top:96px;color:#e8d9a8}
+.bridge-q{position:absolute;left:96px;top:150px;font-size:80px;max-width:600px;font-weight:560;letter-spacing:-.015em;line-height:1.02}
+.options{position:absolute;right:96px;top:150px;width:470px;display:flex;flex-direction:column;gap:44px;align-items:flex-start}
+.opt{position:relative;width:430px;height:96px;background:#fff6df;color:var(--ink);border:1.5px solid #cdbf95;border-radius:5px;box-shadow:0 14px 32px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:540;transform:rotate(-2deg)}
+.opt i{font-style:italic}
+.opt svg{position:absolute;left:150px;bottom:-16px;width:120px;height:10px;overflow:visible}
+.opt svg path{stroke:var(--brass);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:optline 4.2s ease-in-out both}
+.o1{animation:optin 0.55s cubic-bezier(.25,.8,.3,1) 2.45s both}
+.o1 svg path{animation:optline 0.4s ease-out 3.1s both}
+.o2{transform:rotate(1.6deg);animation:optin2 0.5s cubic-bezier(.25,.8,.3,1) 3.5s both}
+.o2 svg path{animation:optline 0.35s ease-out 3.95s both}
+.opt-or{font:italic 500 34px Fraunces,Georgia,serif;color:#e8d9a8;margin-left:210px;animation:orfade 0.3s ease 3.15s both}
+@keyframes optin{0%{transform:translate(-60px,-460px) rotate(10deg);opacity:0}30%{opacity:1}75%{transform:translate(-4px,6px) rotate(-3deg)}100%{transform:rotate(-2deg);opacity:1}}
+@keyframes optin2{0%{transform:translate(-60px,-460px) rotate(10deg);opacity:0}30%{opacity:1}75%{transform:translate(-4px,6px) rotate(3deg)}100%{transform:rotate(1.6deg);opacity:1}}
+@keyframes optline{0%{stroke-dashoffset:1}100%{stroke-dashoffset:0}}
+@keyframes orfade{0%{opacity:0}100%{opacity:1}}
+
+/* ── Shot 6 · demo ── */
+.demo{background:var(--deep)}
+.demo .felt{background:radial-gradient(120% 130% at 70% 30%,#1d4a3a,var(--deep) 72%)}
+.demo aside{position:absolute;left:0;top:0;bottom:0;width:430px;padding:56px 40px;color:var(--paper)}
+.side-kick{color:#e8d9a8}
+.chapters{margin-top:70px}
+.note-h{font-size:44px;font-weight:560;line-height:1.1;min-height:100px;color:var(--paper)}
+.note-b{margin-top:22px;font:500 26px/1.35 "JetBrains Mono",monospace;color:#cdbf95;min-height:72px}
+.note-rule{margin-top:26px;width:120px;height:3px;background:var(--brass)}
+.window{position:absolute;left:458px;top:22px;width:765px;height:617px;overflow:hidden;border:2px solid #d8cba4;border-radius:6px;background:var(--paper);box-shadow:0 26px 60px rgba(0,0,0,.5)}
+.window ef-video{display:block;position:absolute;left:-98px;top:-25px;width:960px;height:675px}
+.cover{position:absolute;inset:0;background:var(--paper);display:flex;align-items:center;justify-content:center;animation:coverpeel 0.85s cubic-bezier(.5,.05,.35,1) both}
+.cover span{font:italic 600 64px Fraunces,Georgia,serif;color:var(--green)}
+@keyframes coverpeel{0%,8%{transform:none;opacity:1}100%{transform:translateY(-104%) rotate(-1.5deg);opacity:1}}
+
+/* ── Shot 7 · answer ── */
+.answer{display:flex;align-items:center;justify-content:center}
+.ans-pad{position:relative;width:760px;padding:54px 64px 44px;background:linear-gradient(#fdf7e7,#f4ecd6);border:1.5px solid #d8cba4;border-radius:6px;box-shadow:0 20px 46px rgba(58,44,20,.28),inset 0 0 0 8px rgba(255,255,255,.35);animation:padin .8s cubic-bezier(.25,.8,.3,1) both}
+@keyframes padin{0%{transform:translateY(50px) rotate(-2deg);opacity:0}100%{transform:none;opacity:1}}
+.ans-h{font-size:86px;font-weight:560;letter-spacing:-.015em}
+.ans-h em{font-style:italic;color:var(--green)}
+.ans-hours{margin-top:14px;font:600 26px/1.3 "JetBrains Mono",monospace;color:#6d5b2f;letter-spacing:.04em}
+.owner{margin-top:36px;font-size:44px;font-weight:500}
+.owner .sam{position:relative;font-style:italic;color:var(--green)}
+.owner .sam svg{position:absolute;left:-6px;bottom:-14px;width:70px;height:12px;overflow:visible}
+.owner .sam svg path{stroke:var(--rust);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:samline 5s ease-in-out both}
+@keyframes samline{0%,14%{stroke-dashoffset:1}36%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}
+.ans-brand{margin-top:44px;font:600 24px/1 "JetBrains Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--deep)}
+
+/* media elements never take layout space */
+ef-audio{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+
+/* ── v6 energy layer ── */
+
+/* sidebar underline swept by the editorial pencil (JS-driven) */
+.note-uline{width:300px;height:12px;margin-top:6px;opacity:0}
+.note-uline path{stroke:var(--rust);stroke-width:3;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1}
+
+/* the footage window gets a punch-in scale at each jump cut (JS-driven) */
+.window{transform-origin:60% 40%}
+
+/* margin artefacts — visibility/transform is a pure function of time (player.js) */
+.art{position:absolute;visibility:hidden;opacity:0;z-index:5}
+.art-ticket{left:46%;top:38%;transform:translate(-50%,-50%);background:#fdeeda;border:2px solid #983e2c;border-radius:5px;box-shadow:0 14px 30px rgba(0,0,0,.35);padding:14px 26px 12px;text-align:center;rotate:-4deg}
+.art-ticket b{display:block;font:560 64px/1 Fraunces,Georgia,serif;color:#983e2c}
+.art-ticket b small{font-size:30px}
+.art-ticket span{font:600 22px/1.2 "JetBrains Mono",monospace;color:#6d2b1e;letter-spacing:.02em}
+.art-fits{left:46%;top:38%;transform:translate(-50%,-50%);background:#eef5e4;border:2px solid #235742;border-radius:5px;box-shadow:0 14px 30px rgba(0,0,0,.35);padding:14px 26px 12px;text-align:center;rotate:3deg}
+.art-fits b{display:block;font:560 64px/1 Fraunces,Georgia,serif;color:#235742}
+.art-fits b small{font-size:30px}
+.art-fits span{font:600 22px/1.2 "JetBrains Mono",monospace;color:#2f4a3a}
+.art-stamp{left:44%;top:30%;transform:translate(-50%,-50%);border:4px solid #983e2c;border-radius:6px;padding:10px 24px;rotate:-8deg;background:rgba(253,238,218,.35)}
+.art-stamp span{font:700 34px/1 "JetBrains Mono",monospace;letter-spacing:.1em;color:#983e2c}
