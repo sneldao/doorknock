@@ -124,3 +124,40 @@ it("publicRunMeta returns guest briefs and hides owner-private briefs", async ()
   expect(await t.query(internal.messagingStore.publicRunMeta, { runId: "owner-run" })).toBeNull();
 });
 
+it("setRunKane attaches the verdict without touching content or receipt", async () => {
+  const t = await seeded();
+  const kane = {
+    status: "passed",
+    summary: "rendered document matches the audit",
+    durationSec: 41,
+    credits: 3,
+    testUrl: "https://kane.example/tests/abc",
+    verifiedAt: Date.now(),
+  };
+  await t.mutation(api.runs.setRunKane, { serverKey, runId: "guest-run", kane });
+  const got = await t.query(api.runs.getRun, { serverKey, runId: "guest-run" });
+  expect(got?.kane).toMatchObject({ status: "passed", durationSec: 41 });
+  // content and receipt untouched — the tamper-evident seal stays valid
+  expect(got?.receipt).toBe("receipt-guest-run");
+  expect(got?.briefing.headline).toBe("guest-run headline");
+});
+
+it("setRunKane is key-guarded and a no-op for unknown runs", async () => {
+  const t = await seeded();
+  await expect(
+    t.mutation(api.runs.setRunKane, {
+      serverKey: "wrong-key",
+      runId: "guest-run",
+      kane: { status: "failed" },
+    }),
+  ).rejects.toThrow(/denied/i);
+  // unknown run: no document created out of thin air
+  await t.mutation(api.runs.setRunKane, {
+    serverKey,
+    runId: "ghost-run",
+    kane: { status: "passed" },
+  });
+  expect(await t.query(api.runs.getRun, { serverKey, runId: "ghost-run" })).toBeNull();
+  const orig = await t.query(api.runs.getRun, { serverKey, runId: "guest-run" });
+  expect(orig?.kane).toBeUndefined();
+});

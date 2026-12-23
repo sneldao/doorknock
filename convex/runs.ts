@@ -22,6 +22,7 @@ const CONVEX_DOC = v.object({
   sourceMeta: v.any(),
   freshness: v.optional(v.any()),
   receipt: v.optional(v.string()),
+  kane: v.optional(v.any()),
   userId: v.optional(v.string()),
   rounds: v.any(),
   context: v.string(),
@@ -45,6 +46,22 @@ export const saveRun = mutation({
       await ctx.db.insert("briefs", args.doc);
     }
     return args.doc.runId;
+  },
+});
+
+/** Attach the latest Kane verdict to a run — metadata-only patch, so the
+ *  tamper-evident receipt over the brief contents stays valid. */
+export const setRunKane = mutation({
+  args: { runId: v.string(), kane: v.any(), serverKey: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requireServer(args.serverKey);
+    const doc = await ctx.db
+      .query("briefs")
+      .withIndex("by_runId", (q) => q.eq("runId", args.runId))
+      .unique();
+    if (doc) await ctx.db.patch(doc._id, { kane: args.kane });
+    return null;
   },
 });
 

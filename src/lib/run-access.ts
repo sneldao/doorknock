@@ -1,5 +1,6 @@
 import type { BriefSnapshot } from "./brief-answers";
 import { getRun } from "./runs";
+import type { StoredKane } from "./types";
 import { sampleBrief } from "./sample-brief";
 
 // Run visibility boundary. Anonymous briefs stay a shared demo desk;
@@ -26,6 +27,6 @@ export async function readableRun(id: string) {
 
 export async function readBrief(
   id: string,
-): Promise<(BriefSnapshot & { userId?: string }) | null> {
+): Promise<(BriefSnapshot & { userId?: string; kane?: StoredKane }) | null> {
   return id === "sample" ? sampleBrief : readableRun(id);
 }

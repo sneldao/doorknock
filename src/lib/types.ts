@@ -178,6 +178,29 @@ export interface KaneVerdict {
   };
 }
 
+/** The Kane browser-verification record persisted on a finished run.
+ *  Written by /api/verify when a verdict lands — the original run carries
+ *  its failure, a repaired re-filing carries the pass. sessionDir is
+ *  deliberately excluded: it is a host-local path, not evidence. */
+export interface StoredKane {
+  status: "passed" | "failed" | "error";
+  summary: string;
+  oneLiner?: string;
+  durationSec: number;
+  credits?: number;
+  testUrl?: string;
+  /** Repairs the verify loop needed before this verdict — present only on
+   *  the terminal record of a repaired run. */
+  repairs?: number;
+  policy?: {
+    id: string;
+    result: "pass" | "fail" | "errored";
+    failedGates: string[];
+    warnings: string[];
+  };
+  verifiedAt: number;
+}
+
 // ── Live run events (SSE) ─────────────────────────────────────────────────
 
 export type RunEvent =

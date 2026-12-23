@@ -147,8 +147,15 @@ export default function Page() {
       setCanVerify(!!j.canVerify);
       setRunId(j.id ?? id);
       if (!repaired) {
-        setKaneVerdict(null);
-        setKaneTestUrl(null);
+        // A run that was verified earlier carries its verdict with it —
+        // reloading the brief must not pretend it was never checked.
+        if (j.kane) {
+          setKaneVerdict(j.kane);
+          setKaneTestUrl(j.kane.testUrl ?? null);
+        } else {
+          setKaneVerdict(null);
+          setKaneTestUrl(null);
+        }
         setVerifyEvents([]);
         setEvents([]);
       }
@@ -692,6 +699,19 @@ export default function Page() {
                   {trust.citedSourceCount}/{trust.sourceCount} sealed sources cited
                   {trust.uncertainCount > 0 ? ` · ${trust.uncertainCount} uncertain` : " · none uncertain"}
                   {` · receipt ${trust.receiptStatus}`}
+                  {runId && (
+                    <>
+                      {" · "}
+                      <a
+                        className="underline decoration-dotted"
+                        href={`/evidence/${encodeURIComponent(runId)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        evidence record
+                      </a>
+                    </>
+                  )}
                 </p>
                 <details className="mt-1">
                   <summary className="mono-label cursor-pointer">Evidence check</summary>

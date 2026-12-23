@@ -38,6 +38,8 @@ export async function GET(
       sourceMeta: run.sourceMeta ?? [],
       freshness: run.freshness ?? [],
       receipt: run.receipt ?? null,
+      kane: run.kane ?? null,
+      evidenceUrl: `/evidence/${encodeURIComponent(id)}`,
       trust: trustSummary(run),
       canVerify,
     },

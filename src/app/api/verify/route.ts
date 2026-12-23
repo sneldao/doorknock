@@ -6,7 +6,7 @@ import { freshnessForBriefing } from "@/lib/freshness";
 import { runReceipt } from "@/lib/receipt";
 import { captureServerError } from "@/lib/sentry-capture";
 import { readableRun } from "@/lib/run-access";
-import { newRunId, runStoreConfigured, saveRun, type StoredRun } from "@/lib/runs";
+import { newRunId, runStoreConfigured, saveRun, setRunKane, type StoredRun } from "@/lib/runs";
 import { transcriptUrls } from "@/lib/tavily";
 import {
   BriefingSchema,
@@ -88,6 +88,28 @@ async function repairBrief(
   }
 }
 
+/** Persist a Kane verdict on the run it belongs to — metadata only, never
+ *  brief content, so the receipt stays valid. Additive by design: a storage
+ *  hiccup must not fail the verification the operator is watching. */
+async function recordKane(runId: string, verdict: KaneVerdict, repairs: number): Promise<void> {
+  const doc: Record<string, unknown> = {
+    status: verdict.status,
+    summary: verdict.summary,
+    durationSec: verdict.durationSec,
+    verifiedAt: Date.now(),
+  };
+  if (verdict.oneLiner !== undefined) doc.oneLiner = verdict.oneLiner;
+  if (verdict.credits !== undefined) doc.credits = verdict.credits;
+  if (verdict.testUrl !== undefined) doc.testUrl = verdict.testUrl;
+  if (verdict.policy !== undefined) doc.policy = verdict.policy;
+  if (repairs > 0) doc.repairs = repairs;
+  try {
+    await setRunKane(runId, doc as never);
+  } catch {
+    // best-effort — see above
+  }
+}
+
 export async function POST(req: Request): Promise<Response> {
   let body: { runId?: string; repair?: boolean };
   try {
@@ -140,6 +162,7 @@ export async function POST(req: Request): Promise<Response> {
         let repairs = 0;
         let verdict = await verifyOnce(origin, currentRunId, emit);
         emit({ type: "kane", attempt: 1, verdict });
+        await recordKane(currentRunId, verdict, 0);
 
         while (
           verdict.status === "failed" &&
@@ -201,6 +224,7 @@ export async function POST(req: Request): Promise<Response> {
 
           verdict = await verifyOnce(origin, currentRunId, emit);
           emit({ type: "kane", attempt: repairs + 1, verdict });
+          await recordKane(currentRunId, verdict, repairs);
         }
 
         send("verifyDone", {

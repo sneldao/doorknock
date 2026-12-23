@@ -1,6 +1,6 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../../convex/_generated/api";
-import type { BriefRequest, Briefing, Development, DevelopmentFreshness, GateVerdict, SearchRound, SourceMeta } from "./types";
+import type { BriefRequest, Briefing, Development, DevelopmentFreshness, GateVerdict, SearchRound, SourceMeta, StoredKane } from "./types";
 
 // Finished runs, kept so a brief can be re-opened at a stable URL
 // (?run=<id>) — which is what Kane CLI audits in a real browser.
@@ -20,6 +20,8 @@ export interface StoredRun {
   sourceMeta: SourceMeta[];
   freshness?: DevelopmentFreshness[];
   receipt?: string;
+  /** Latest Kane browser-verification record, when the run was verified. */
+  kane?: StoredKane;
   /** WorkOS user id when signed in at creation; absent for anonymous runs. */
   userId?: string;
   rounds: SearchRound[];
@@ -119,6 +121,22 @@ export async function saveRun(run: StoredRun): Promise<void> {
   // document contents) leak into a thrown error.
   try {
     await client.mutation(api.runs.saveRun, { serverKey: runStoreKey(), doc: toConvexDoc(run) });
+  } catch {
+    throw new Error("Brief storage is unavailable.");
+  }
+}
+
+/** Attach the latest Kane verdict to a stored run — verification metadata
+ *  only; never touches briefing content, so the run receipt stays valid. */
+export async function setRunKane(id: string, kane: StoredKane): Promise<void> {
+  const client = convexClient();
+  if (!client) {
+    const run = memGet(id);
+    if (run) run.kane = kane;
+    return;
+  }
+  try {
+    await client.mutation(api.runs.setRunKane, { serverKey: runStoreKey(), runId: id, kane });
   } catch {
     throw new Error("Brief storage is unavailable.");
   }
