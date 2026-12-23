@@ -333,6 +333,10 @@ async function runOne(meeting, index) {
   return { dir, runId, gate: done.gate.verdictLine, briefUrl: links?.briefUrl ?? null, askUrl: links?.askUrl ?? null, evidenceUrl: links?.evidenceUrl ?? null };
 }
 
+function watchServerKey() {
+  return (process.env.DOORKNOCK_RUN_KEY || "").trim();
+}
+
 /** Convex watchlist source (preferred when configured): enabled entries
  *  from the watchlist table. Returns null to fall back to agenda.json. */
 async function convexWatchlist() {
@@ -342,13 +346,40 @@ async function convexWatchlist() {
     const { ConvexHttpClient } = await import("convex/browser");
     const { api } = await import("../convex/_generated/api.js");
     const client = new ConvexHttpClient(url);
-    const docs = await client.query(api.watchlist.listEnabled, {});
+    const docs = await client.query(api.watchlist.listEnabled, { serverKey: watchServerKey() });
     if (!docs?.length) return null;
-    return docs.map((d) => ({ subject: d.subject, kind: d.kind || "general", notes: d.notes || "", watchId: d._id }));
+    return docs.map((d) => ({
+      subject: d.subject,
+      kind: d.kind || "general",
+      notes: d.notes || "",
+      watchId: d._id,
+      lastRunAt: typeof d.lastRunAt === "number" ? d.lastRunAt : undefined,
+    }));
   } catch (err) {
     console.warn(`watchlist query failed (${err.message}); falling back to ${agendaPath}`);
     return null;
   }
+}
+
+/** Items due for briefing, capped. Watchlist entries are recurring
+ *  subjects: one brief per item per ~20h (lastRunAt dedup — without it a
+ *  cron re-briefs the same subjects every run and the cost caps become the
+ *  only thing standing between the operator and a daily max-spend loop).
+ *  Watchlist entries carry no meetingAt (they are not one-time meetings);
+ *  a presentational timestamp is synthesised so the digest header and the
+ *  brief API contract stay intact. File-agenda entries pass through as-is. */
+export function selectDueMeetings(meetings, now = Date.now(), max = 2) {
+  const DEDUP_MS = 20 * 60 * 60 * 1000;
+  const due = [];
+  for (const m of meetings) {
+    if (m.watchId && typeof m.lastRunAt === "number" && now - m.lastRunAt < DEDUP_MS) continue;
+    due.push(
+      m.watchId && !m.meetingAt
+        ? { ...m, meetingAt: new Date(now).toISOString().slice(0, 16) }
+        : m,
+    );
+  }
+  return due.slice(0, max);
 }
 
 async function markWatchRun(meeting) {
@@ -357,17 +388,33 @@ async function markWatchRun(meeting) {
     const url = (process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL || "").trim();
     const { ConvexHttpClient } = await import("convex/browser");
     const { api } = await import("../convex/_generated/api.js");
-    await new ConvexHttpClient(url).mutation(api.watchlist.markRun, { id: meeting.watchId });
+    await new ConvexHttpClient(url).mutation(api.watchlist.markRun, { serverKey: watchServerKey(), id: meeting.watchId });
   } catch {
     // Stamping is best-effort; the brief artifacts are already written.
   }
 }
 
 async function main() {
+  // Cron mode (BRIEF_WATCHLIST_ONLY=1): the Convex watchlist is the only
+  // legitimate unattended source. Never fall back to a hand-edited agenda
+  // file — a stale demo agenda under a daily cron is a cost leak, not a
+  // briefing. Empty or unreachable watchlist means nothing to do.
+  const watchlistOnly = !!process.env.BRIEF_WATCHLIST_ONLY;
   const fromConvex = await convexWatchlist();
+  if (watchlistOnly && !fromConvex?.length) {
+    console.log("watchlist empty or unreachable — nothing to brief");
+    return;
+  }
   const parsed = fromConvex ? null : JSON.parse(await readFile(agendaPath, "utf8"));
-  const meetings = (fromConvex || (Array.isArray(parsed) ? parsed : parsed.meetings || [])).slice(0, maxMeetings);
-  if (!meetings.length) throw new Error(`${agendaPath} contains no meetings`);
+  const raw = fromConvex || (Array.isArray(parsed) ? parsed : parsed.meetings || []);
+  const meetings = selectDueMeetings(raw, Date.now(), maxMeetings);
+  if (!meetings.length) {
+    if (watchlistOnly) {
+      console.log("nothing due — every watchlist item was briefed in the last 20h");
+      return;
+    }
+    throw new Error(`${agendaPath} contains no meetings`);
+  }
   const results = [];
   for (const [index, meeting] of meetings.entries()) {
     if (!meeting.subject || !meeting.meetingAt) throw new Error(`meeting ${index + 1} needs subject and meetingAt`);

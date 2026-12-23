@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { digestMarkdown, loadDeliverable, resolveDigest, verifyWithKane } from "../scripts/morning-brief.mjs";
+import { digestMarkdown, loadDeliverable, resolveDigest, selectDueMeetings, verifyWithKane } from "../scripts/morning-brief.mjs";
 
 const meeting = { subject: "Acme", meetingAt: "2026-12-02T10:00", kind: "general" };
 const API = "http://internal.desk:3000";
@@ -302,5 +302,44 @@ describe("digestMarkdown — verification evidence lines", () => {
     const r = await resolveDigest(doneFrame(sseDone()), API, okFetch(stored()), PUBLIC);
     const md = digestMarkdown(meeting, r);
     expect(md).not.toContain("Browser verification");
+  });
+});
+
+describe("selectDueMeetings — cron cost-safety", () => {
+  const NOW = Date.parse("2026-12-24T13:00:00Z");
+  const H = 60 * 60 * 1000;
+  const watch = (id: string, lastRunAt?: number) => ({
+    subject: id,
+    kind: "general",
+    notes: "",
+    watchId: id,
+    ...(lastRunAt !== undefined ? { lastRunAt } : {}),
+  });
+
+  test("watchlist item run 8h ago is skipped; one run 21h ago is due", () => {
+    const due = selectDueMeetings([watch("recent", NOW - 8 * H), watch("stale", NOW - 21 * H)], NOW);
+    expect(due.map((m) => m.subject)).toEqual(["stale"]);
+  });
+
+  test("never-run watchlist item is due and gets a synthesised meetingAt", () => {
+    const due = selectDueMeetings([watch("fresh")], NOW);
+    expect(due).toHaveLength(1);
+    expect(due[0].meetingAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  });
+
+  test("file-agenda entries pass through untouched even with no watchId", () => {
+    const file = { subject: "Acme", meetingAt: "2026-12-24T15:00", kind: "partnership" };
+    const due = selectDueMeetings([file], NOW);
+    expect(due[0]).toEqual(file);
+  });
+
+  test("dedup filters before the max cap so skipped items cannot starve due ones", () => {
+    const items = [watch("a", NOW - 1 * H), watch("b", NOW - 2 * H), watch("c"), watch("d")];
+    const due = selectDueMeetings(items, NOW, 2);
+    expect(due.map((m) => m.subject)).toEqual(["c", "d"]);
+  });
+
+  test("empty input yields nothing due", () => {
+    expect(selectDueMeetings([], NOW)).toEqual([]);
   });
 });

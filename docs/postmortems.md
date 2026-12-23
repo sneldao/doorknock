@@ -155,7 +155,7 @@ felix felicis, and Christine Lall's KANE vs. ABLE (demo video only).
 | **LumaSuri:** freshness score bands + a **best-before date** per claim | Briefs showed a bare recency label; nothing said when a brief goes stale | **Freshness stamps** — deterministic band (`fresh` ≤7d / `aging` ≤30d / `stale` / `undated`) + `recheck by` date (newest cited source + 30d) per development on the brief and in the morning digest. Display-only; the gate's `stale_source` rule is unchanged. |
 | **Airlock / RelayProof:** per-item tamper-evident record (`.airlock.json`, evidence receipts); policy tiers | Web runs left no verifiable fingerprint (only the morning script hashed artifacts) | **Run receipt** — SHA-256 over canonical {brief, uncertain, verdict, sealed sources, metadata, date}; shown on the brief, stored with the run, recorded in morning `metadata.json`. |
 | **GuardianKane:** verification beyond the scripted test (ad-hoc defect sweep); demo.studio: Kane as runtime + gate, `/verified` evidence page | Kane loop was a scripted render audit; freshness/receipt surfaces had no browser assertion | Brief-flow Kane test now also asserts freshness/recheck-by and the receipt line render. A true stop-hook gate for repo development remains open (CI `kane-verify` already gates merges). |
-| **ONE 1.0 FM:** unattended hourly loop (cron → Sprites exec API), control-room page showing every decision, self-grading "Corrections" | Morning loop is operator-triggered (`sprite exec` by hand) | **Documented, not deployed:** the pattern is a cron worker calling the Sprites exec API on a schedule (see `station-of-one` README). Needs an auth/cost decision before Doorknock exposes a wake trigger — `/api/brief` is unauthenticated. |
+| **ONE 1.0 FM:** unattended hourly loop (cron → Sprites exec API), control-room page showing every decision, self-grading "Corrections" | Morning loop is operator-triggered (`sprite exec` by hand) | **Deployed 2026-12-23, differently:** the `digest-cron` sprite-env service runs the digest daily (13:00 UTC) entirely sprite-local — zero network surface, no wake endpoint to authenticate at all. Agenda comes from the keyed Convex watchlist (`scripts/watchlist.mjs`); empty watchlist = no-op; one brief per subject per ~20h; global cost breakers cap daily spend. |
 
 ## Cross-contest lessons
 
@@ -185,7 +185,7 @@ on 2026-12-15:
 | Run receipt (Airlock/RelayProof) | ✅ Shipped | `src/lib/receipt.ts`; brief footer, stored runs, morning `metadata.json`. Kane-repaired runs recompute freshness + receipt instead of inheriting stale ones (`src/app/api/verify/route.ts`) |
 | Eval numbers (Terkini) | ⚠️ Contract fixtures only | [`eval.md`](eval.md): 49 cases (29 pass / 20 reject). No live labelled eval — deferred (below) |
 | Kane as gate beyond scripted test (GuardianKane/demo.studio) | ⚠️ Partial | Brief-flow Kane test asserts freshness/receipt rendering; CI `kane-verify` gates merges. No repodev stop-hook — deferred |
-| Unattended morning wake (ONE) | ❌ Documented only | Pattern recorded above; needs an authenticated-trigger decision (`/api/brief` is unauthenticated) |
+| Unattended morning wake (ONE) | ✅ Shipped 2026-12-23 | Sprite-local `digest-cron` service — no public trigger exists, so nothing needed authenticating. Cost bounded by keyed watchlist + global breakers (see buildbreak.md) |
 | Replay page (Terkini) | ❌ Deferred | Recorded SSE exists under [`kane/`](kane/README.md); no replay UI |
 
 Verification at time of writing: web `bun test` 81 pass, `typecheck` +
@@ -200,7 +200,7 @@ Verification at time of writing: web `bun test` 81 pass, `typecheck` +
 - **Replay page** (Terkini pattern): recorded runs browsable without keys.
   Doorknock has recorded SSE evidence under [`kane/`](kane/README.md) but
   no replay UI.
-- **Unattended morning wake** — needs an authenticated trigger decision.
+- **Unattended morning wake** — shipped 2026-12-23 as a sprite-local cron with zero network surface; remaining work is operator adoption (add watchlist subjects) and the manual email step, which stays operator-confirmed by design.
 - **Anna UI freshness stamps** — the Anna bundle inherits the quote lock
   via its gate; freshness/receipt display there is future work.
 - **Kane stop-hook gate for this repo's own development** (GuardianKane

@@ -184,6 +184,38 @@ run died mid-brief with zero artifacts. Operator-triggered runs must be
 nohup-detached (`nohup node scripts/morning-brief.mjs >log 2>&1 &`); one
 more argument for the documented unattended-loop gap.
 
+## Cost exposure + unattended loop (2026-12-23)
+
+**Breakers.** `/api/verify` was the expensive hole: Kane verification
+costs ~17-19 credits per attempt, re-verification was unlimited, and the
+desk publicly lists the run ids needed to trigger it. Now bounded by
+global fixed-window circuit breakers in `convex/briefGuard.ts`
+(30 briefs/day, 8 verifies/day, keyed on a shared counter — immune to
+IP rotation) plus per-IP budgets; worst-case daily spend is a known
+constant. The mutations are server-key gated: unkeyed, anyone could
+burn the global budget directly — a denial of service on the cap
+itself. Tripped breakers report a Sentry warning.
+
+**Watchlist keyed.** The morning-digest watchlist (`convex/watchlist.ts`)
+is server-key gated end to end — unkeyed, anyone could add subjects and
+the cron would brief them daily at operator expense. Operator CLI:
+`node scripts/watchlist.mjs list|add|remove` (needs CONVEX_URL +
+DOORKNOCK_RUN_KEY). NOTE: the key in a local `.env.local` may diverge
+from the sprite's — the sprite (`/app/.env.local`) holds the
+prod-matching key; run the CLI there if local calls fail auth.
+Convex masks plain-Error denials as "[Request ID] Server Error" in
+prod, so auth failures look scarier than they are.
+
+**Cron.** `digest-cron` sprite-env service runs `scripts/digest-cron.sh`
+— a sprite-local sleep-until loop (daily 13:00 UTC, `DIGEST_HOUR_UTC`).
+Sprite-local by design: zero network surface, nothing to authenticate
+because there is nothing to reach. Runs `morning-brief.mjs` with
+`BRIEF_WATCHLIST_ONLY=1` — the Convex watchlist is the only legitimate
+unattended source, never the hand-edited agenda file. Dedup: one brief
+per subject per ~20h via `lastRunAt`. Logs: `/app/briefs/cron.log`.
+Gotcha fixed on install: zero-padded date arithmetic (`08`/`09` are
+invalid octal in POSIX shell) — use unpadded `date +%-H` forms.
+
 ## Deploy key (2026-12-23)
 
 CLI account auth proved fragile — the project was created under an

@@ -89,3 +89,26 @@ it("brief and verify budgets are independent", async () => {
   // verify breaker tripped — briefs still flow
   expect((await reserveBrief(t, "10.2.0.99")).ok).toBe(true);
 });
+
+it("watchlist mutations are server-key gated end to end", async () => {
+  const t = await seeded();
+  // reads and writes all reject a wrong key — the cron must not become a
+  // world-writable spend channel
+  await expect(t.query(api.watchlist.listEnabled, { serverKey: "wrong" })).rejects.toThrow(/denied/i);
+  await expect(
+    t.mutation(api.watchlist.addWatchlist, { serverKey: "wrong", subject: "Acme", kind: "general" }),
+  ).rejects.toThrow(/denied/i);
+
+  const id = await t.mutation(api.watchlist.addWatchlist, { serverKey, subject: "Acme", kind: "general" });
+  let docs = await t.query(api.watchlist.listEnabled, { serverKey });
+  expect(docs.map((d) => d.subject)).toEqual(["Acme"]);
+  expect(docs[0].lastRunAt).toBeUndefined();
+
+  await t.mutation(api.watchlist.markRun, { serverKey, id });
+  docs = await t.query(api.watchlist.listEnabled, { serverKey });
+  expect(typeof docs[0].lastRunAt).toBe("number");
+
+  await expect(t.mutation(api.watchlist.removeWatchlist, { serverKey: "wrong", id })).rejects.toThrow(/denied/i);
+  await t.mutation(api.watchlist.removeWatchlist, { serverKey, id });
+  expect(await t.query(api.watchlist.listEnabled, { serverKey })).toEqual([]);
+});
