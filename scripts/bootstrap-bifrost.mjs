@@ -20,7 +20,7 @@
 const BASE = (process.env.BIFROST_URL || "http://localhost:8080").replace(/\/+$/, "");
 const TOKEN = process.env.BIFROST_SETUP_TOKEN;
 const PROVIDER_KEY = process.env.NEBIUS_API_KEY;
-const MODEL = (process.env.BRIEF_MODEL || "nebius/nvidia/nemotron-3-super-120b-a12b").replace(/^nebius\//, "");
+const MODEL = (process.env.BRIEF_MODEL || "nebius/deepseek-ai/DeepSeek-V4.1-Flash-1017").replace(/^nebius\//, "");
 const VK_NAME = process.env.VK_NAME || "doorknock-web";
 
 if (!TOKEN || !PROVIDER_KEY) {

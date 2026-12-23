@@ -19,7 +19,7 @@ export function llmConfig(): LlmConfig | null {
     return {
       baseUrl: gateway.replace(/\/+$/, ""),
       apiKey: process.env.BIFROST_API_KEY?.trim() || "bifrost", // no-auth local gateway accepts anything
-      model: process.env.BRIEF_MODEL?.trim() || "nebius/nvidia/nemotron-3-super-120b-a12b",
+      model: process.env.BRIEF_MODEL?.trim() || "nebius/deepseek-ai/DeepSeek-V4.1-Flash-1017",
     };
   }
   const direct = process.env.LLM_BASE_URL?.trim();
@@ -29,7 +29,7 @@ export function llmConfig(): LlmConfig | null {
     return {
       baseUrl: direct.replace(/\/+$/, ""),
       ...(key ? { apiKey: key } : {}),
-      model: process.env.BRIEF_MODEL?.trim() || "nvidia/nemotron-3-super-120b-a12b",
+      model: process.env.BRIEF_MODEL?.trim() || "deepseek-ai/DeepSeek-V4.1-Flash-1017",
     };
   }
   return null;
