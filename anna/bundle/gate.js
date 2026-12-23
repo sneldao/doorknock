@@ -314,6 +314,19 @@ export function auditBriefing(briefing, rounds, context, today) {
       continue;
     }
 
+    // A fabricated companion beside real sources is still fabrication —
+    // every sourceUrl renders as a link in the brief, so a URL the crew
+    // never fetched fails the audit even when genuine citations exist.
+    if (unknown.length > 0) {
+      problemUrls.push(...unknown);
+      findings.push({
+        kind: "unknown_source",
+        detail: `“${d.headline}” cites source(s) the crew never fetched alongside real ones: ${unknown.join(", ")}`,
+        urls: unknown,
+      });
+      continue;
+    }
+
     const evidence = new Set(
       figures(known.map((u) => hitEvidence(index.get(normalizeUrl(u)))).join(" ")),
     );
@@ -507,6 +520,10 @@ export function repairBriefing(briefing, rounds, context, today) {
   for (const d of briefing.keyDevelopments) {
     const known = d.sourceUrls.filter((u) => transcript.has(normalizeUrl(u)));
     const traced = known.length > 0;
+    // Same fabricated-companion rule as auditBriefing: a development that
+    // cites anything the crew never fetched is not clean evidence, however
+    // well its real sources check out.
+    const hasUnknown = d.sourceUrls.length - known.length > 0;
     const evidence = traced
       ? known.map((u) => hitEvidence(index.get(normalizeUrl(u)))).join(" ")
       : "";
@@ -543,7 +560,7 @@ export function repairBriefing(briefing, rounds, context, today) {
       traced &&
       !!d.evidenceQuote &&
       !quoteSupported(d.evidenceQuote, known.map((u) => index.get(normalizeUrl(u))));
-    if (traced && bad.length === 0 && badNames.length === 0 && misplaced.length === 0 && !stale && !badQuote) keep.push(d);
+    if (traced && !hasUnknown && bad.length === 0 && badNames.length === 0 && misplaced.length === 0 && !stale && !badQuote) keep.push(d);
     else uncertain.push(d);
   }
 

@@ -2608,5 +2608,77 @@
     },
     "today": "2026-11-20",
     "context": "Acme Corp Series C"
+  },
+  {
+    "name": "rejects a fabricated companion URL beside a real source",
+    "rounds": [
+      {
+        "query": "Acme Corp news",
+        "topic": "news",
+        "days": 30,
+        "hits": [
+          {
+            "title": "Acme raises Series C",
+            "url": "https://news.example.com/acme-series-c",
+            "snippet": "Acme Corp raised $40 million in a Series C led by North Peak Capital, the company announced Tuesday.",
+            "published": "2026-11-10",
+            "days": 30
+          },
+          {
+            "title": "Acme hires new CFO",
+            "url": "https://news.example.com/acme-cfo",
+            "snippet": "Acme Corp appointed Dana Reyes as chief financial officer.",
+            "published": "2026-11-05",
+            "days": 30
+          }
+        ]
+      }
+    ],
+    "briefing": {
+      "masthead": "General briefing — Acme Corp",
+      "headline": "Acme is moving fast",
+      "situation": "Acme has changed materially in the last month across several fronts.",
+      "keyDevelopments": [
+        {
+          "headline": "Acme raises Series C",
+          "summary": "Acme raised a fresh round led by North Peak Capital, per the announcement.",
+          "whyItMatters": "Fresh capital changes what Acme can commit to.",
+          "sourceUrls": [
+            "https://news.example.com/acme-series-c",
+            "https://fabricated.example.com/acme-secret-details"
+          ],
+          "happenedWithinWindow": true
+        },
+        {
+          "headline": "Acme hires a finance chief",
+          "summary": "Dana Reyes joined as chief financial officer.",
+          "whyItMatters": "A new CFO changes who owns the numbers conversation.",
+          "sourceUrls": [
+            "https://news.example.com/acme-cfo"
+          ],
+          "happenedWithinWindow": true
+        }
+      ],
+      "discussionPoints": [
+        "Ask how the fresh capital changes the plans.",
+        "Ask who owns the numbers conversation now."
+      ],
+      "openQuestions": [
+        "What does the raise imply for the timeline?",
+        "How does the finance hire change the negotiation?"
+      ]
+    },
+    "expect": {
+      "pass": false,
+      "score": 0.5,
+      "kinds": [
+        "unknown_source"
+      ],
+      "repaired": {
+        "kept": 1,
+        "uncertain": 1
+      }
+    },
+    "today": "2026-11-20"
   }
 ]
