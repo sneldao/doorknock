@@ -96,8 +96,79 @@ function list(items) {
   return items.map((item) => `- ${item}`).join("\n");
 }
 
+/**
+ * Kane browser verification in the send path — the winners' enforced-loop
+ * pattern (Dailies/DappSentinel: the agent cannot finish while the verifier
+ * is red). A digest is not deliverable on the deterministic auditor's word
+ * alone: PROOF must open the rendered brief in a real browser and pass it,
+ * with one FIXER repair round allowed. The verify endpoint streams SSE and
+ * ends with `verifyDone` carrying the final run id — after a repair that id
+ * differs from the one the brief was created under, and all links and
+ * artifacts must follow the repaired run, never the rejected original.
+ *
+ * Returns the verifyDone payload plus the raw stream (for the evidence
+ * artifact); pass/fail enforcement is the caller's delivery decision, so
+ * a red verdict can be archived as evidence of refusal. Throws only when
+ * no verdict was possible — transport failure, a stream error, a missing
+ * terminal event, or Kane unavailable on a host where verification is
+ * required. BRIEF_KANE_VERIFY=off is the explicit, audited escape hatch
+ * and is recorded as such in the digest metadata.
+ */
+export async function verifyWithKane(base, runId, fetchImpl = fetch) {
+  let res;
+  try {
+    res = await fetchImpl(`${base}/api/verify`, {
+      method: "POST",
+      redirect: "error",
+      credentials: "omit",
+      signal: AbortSignal.timeout(840_000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ runId, repair: true }),
+    });
+  } catch (err) {
+    throw new Error(`Kane verification unreachable: ${err.message}`);
+  }
+  const raw = await res.text();
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = JSON.parse(raw)?.error ?? "";
+    } catch {
+      detail = "";
+    }
+    if (res.status === 503) {
+      throw new Error(
+        `Kane verification is required for delivery but unavailable on this host (${detail || "kane-cli missing"}). ` +
+          "Run the pipeline against a Kane-capable host, or explicitly bypass with BRIEF_KANE_VERIFY=off — the digest will record the bypass.",
+      );
+    }
+    throw new Error(`Kane verify API ${res.status}${detail ? `: ${detail}` : ""}`);
+  }
+  const events = parseSse(raw);
+  const error = events.find((e) => e.event === "error");
+  if (error) throw new Error(`Kane verification errored: ${error.data?.message || "unknown"}`);
+  const done = events.at(-1);
+  if (done?.event !== "verifyDone" || !done.data?.verdict) {
+    throw new Error("Kane verification ended without a terminal verdict");
+  }
+  return { terminal: done.data, raw };
+}
+
+/**
+ * The canonical deliverable for a finished, Kane-passed run: fetch the
+ * stored run and apply the same validation resolveDigest applies. Used
+ * after verification — the run Kane passed (possibly a repaired re-filing)
+ * is the only version a digest may carry.
+ */
+export async function loadDeliverable(base, runId, fetchImpl = fetch, linkBase = base) {
+  const stored = await readBrief(base, runId, fetchImpl);
+  const done = { ...stored, runId, type: "done" };
+  const repaired = validateBrief(done);
+  return { done, runId, links: briefLinks(linkBase, runId), repaired };
+}
+
 export function digestMarkdown(meeting, resolved) {
-  const { done, links, repaired } = resolved;
+  const { done, links, repaired, kane } = resolved;
   const b = done.briefing;
   const uncertainCount = done.uncertain?.length ?? 0;
   const lines = [
@@ -111,9 +182,18 @@ export function digestMarkdown(meeting, resolved) {
       `**Audit:** repaired draft — ${b.keyDevelopments.length} development(s) retained, ${uncertainCount} moved to uncertain`,
     );
   }
+  if (kane) {
+    const cost = [
+      kane.durationSec ? `${kane.durationSec}s` : "",
+      typeof kane.credits === "number" ? `${kane.credits} credits` : "",
+    ].filter(Boolean).join(", ");
+    lines.push(
+      `**Browser verification:** Kane ${kane.status === "passed" ? "PASS" : kane.status.toUpperCase()}${cost ? ` (${cost})` : ""}${kane.repairs ? ` — after ${kane.repairs} repair(s)` : ""}`,
+    );
+  }
   if (links) {
     lines.push(
-      `[Ask this brief](${links.askUrl}) · [Open full brief](${links.briefUrl})`,
+      `[Ask this brief](${links.askUrl}) · [Open full brief](${links.briefUrl})${links.evidenceUrl ? ` · [Evidence](${links.evidenceUrl})` : ""}`,
       `Try asking: "What should I ask?"`,
     );
   }
@@ -172,9 +252,41 @@ async function runOne(meeting, index) {
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, "run.sse"), raw);
   if (!res.ok) throw new Error(`brief API ${res.status}`);
-  const resolved = await resolveDigest(raw, baseUrl, fetch, publicBase).catch((err) => {
+  let resolved = await resolveDigest(raw, baseUrl, fetch, publicBase).catch((err) => {
     throw new Error(`${meeting.subject}: ${err.message}`);
   });
+
+  // Enforced verification loop: the deterministic auditor passing is not
+  // enough to ship. Unless the operator explicitly bypassed it, Kane must
+  // open the rendered brief in a real browser and pass it — one FIXER
+  // repair allowed — or the digest is not deliverable. A red verdict is
+  // archived as evidence of refusal before the throw.
+  let kane = null;
+  if (process.env.BRIEF_KANE_VERIFY !== "off" && resolved.runId) {
+    let verification;
+    try {
+      verification = await verifyWithKane(baseUrl, resolved.runId, fetch);
+    } catch (err) {
+      throw new Error(`${meeting.subject}: ${err.message}`);
+    }
+    await writeFile(path.join(dir, "verify.sse"), verification.raw);
+    const { terminal } = verification;
+    if (terminal.verdict.status !== "passed") {
+      throw new Error(
+        `${meeting.subject}: Kane browser verification ${terminal.verdict.status} — digest refused. ` +
+          (terminal.verdict.oneLiner || terminal.verdict.summary || ""),
+      );
+    }
+    kane = { ...terminal.verdict, repairs: terminal.repairs };
+    // The run Kane passed may be a repaired re-filing; the digest must
+    // carry exactly that version, never the rejected original.
+    if (terminal.runId !== resolved.runId) {
+      resolved = await loadDeliverable(baseUrl, terminal.runId, fetch, publicBase).catch((err) => {
+        throw new Error(`${meeting.subject}: repaired run failed validation: ${err.message}`);
+      });
+    }
+    resolved = { ...resolved, kane };
+  }
   const { done, runId, links } = resolved;
   const resultJson = JSON.stringify(done, null, 2);
   const digest = digestMarkdown(meeting, resolved);
@@ -188,6 +300,23 @@ async function runOne(meeting, index) {
     freshness: done.freshness ?? [],
     briefUrl: links?.briefUrl ?? null,
     askUrl: links?.askUrl ?? null,
+    evidenceUrl: links?.evidenceUrl ?? null,
+    // Browser-verification record — cost transparency included, because a
+    // trust claim that hides its price invites disbelief (winner pattern:
+    // Dailies and ReturnTrip both published per-check costs).
+    kane: kane
+      ? {
+          status: kane.status,
+          oneLiner: kane.oneLiner ?? null,
+          durationSec: kane.durationSec ?? null,
+          credits: kane.credits ?? null,
+          repairs: kane.repairs ?? 0,
+          testUrl: kane.testUrl ?? null,
+          policy: kane.policy ?? null,
+        }
+      : process.env.BRIEF_KANE_VERIFY === "off"
+        ? { status: "bypassed", reason: "BRIEF_KANE_VERIFY=off — browser verification explicitly disabled" }
+        : { status: "not-run", reason: "run carried no runId" },
     subject: meeting.subject,
     model: process.env.BRIEF_MODEL || "service-configured",
     connectorMode: {
@@ -201,7 +330,7 @@ async function runOne(meeting, index) {
     },
   };
   await writeFile(path.join(dir, "metadata.json"), JSON.stringify(metadata, null, 2));
-  return { dir, runId, gate: done.gate.verdictLine, briefUrl: links?.briefUrl ?? null, askUrl: links?.askUrl ?? null };
+  return { dir, runId, gate: done.gate.verdictLine, briefUrl: links?.briefUrl ?? null, askUrl: links?.askUrl ?? null, evidenceUrl: links?.evidenceUrl ?? null };
 }
 
 /** Convex watchlist source (preferred when configured): enabled entries

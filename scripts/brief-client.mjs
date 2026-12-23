@@ -27,7 +27,11 @@ export function baseOrigin(value) {
 export function briefLinks(base, runId) {
   if (typeof runId !== "string" || !RUN_ID.test(runId)) throw new BriefClientError("Invalid run id");
   const briefUrl = `${baseOrigin(base)}/?run=${encodeURIComponent(runId)}`;
-  return { briefUrl, askUrl: `${briefUrl}#ask` };
+  return {
+    briefUrl,
+    askUrl: `${briefUrl}#ask`,
+    evidenceUrl: `${baseOrigin(base)}/evidence/${encodeURIComponent(runId)}`,
+  };
 }
 
 async function request(base, runId, path, init, fetchImpl) {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { digestMarkdown, resolveDigest } from "../scripts/morning-brief.mjs";
+import { digestMarkdown, loadDeliverable, resolveDigest, verifyWithKane } from "../scripts/morning-brief.mjs";
 
 const meeting = { subject: "Acme", meetingAt: "2026-12-02T10:00", kind: "general" };
 const API = "http://internal.desk:3000";
@@ -224,5 +224,83 @@ describe("digestMarkdown", () => {
     const md = digestMarkdown({ ...meeting, notes: "SECRET_ATTENDEE_LIST" }, r);
     expect(md).not.toContain("SECRET_ATTENDEE_LIST");
     expect(r.links?.askUrl).toBe(`${PUBLIC}/?run=run-9#ask`);
+  });
+});
+
+describe("verifyWithKane — enforced browser verification in the send path", () => {
+  const verifyFrame = (terminal: unknown) =>
+    `event: verifyDone\ndata: ${JSON.stringify(terminal)}\n\n`;
+  const passed = {
+    type: "verifyDone",
+    runId: "run-1",
+    verdict: { status: "passed", summary: "All checks passed.", durationSec: 88, credits: 41 },
+    repairs: 0,
+  };
+  const verifyFetch = (body: string, status = 200) =>
+    (async () => new Response(body, { status })) as unknown as typeof fetch;
+
+  test("returns the terminal verdict and raw stream on a pass", async () => {
+    const raw = verifyFrame(passed);
+    const r = await verifyWithKane(API, "run-1", verifyFetch(raw));
+    expect(r.terminal.verdict.status).toBe("passed");
+    expect(r.terminal.repairs).toBe(0);
+    expect(r.raw).toBe(raw);
+  });
+
+  test("a failed verdict comes back for the caller's refusal decision", async () => {
+    const failed = {
+      ...passed,
+      verdict: { status: "failed", summary: "Sources section missing.", oneLiner: "no sources" },
+    };
+    const r = await verifyWithKane(API, "run-1", verifyFetch(verifyFrame(failed)));
+    expect(r.terminal.verdict.status).toBe("failed");
+  });
+
+  test("503 means Kane is unavailable and the error names the escape hatch", async () => {
+    const unavailable = verifyFetch(JSON.stringify({ error: "Kane verification is unavailable on this host" }), 503);
+    await expect(verifyWithKane(API, "run-1", unavailable)).rejects.toThrow(/BRIEF_KANE_VERIFY=off/);
+  });
+
+  test("stream error frames throw", async () => {
+    const raw = `event: error\ndata: ${JSON.stringify({ type: "error", message: "browser exploded" })}\n\n`;
+    await expect(verifyWithKane(API, "run-1", verifyFetch(raw))).rejects.toThrow(/browser exploded/);
+  });
+
+  test("a stream without a terminal verifyDone throws", async () => {
+    const raw = `event: stage\ndata: ${JSON.stringify({ type: "stage", agent: "KANE", stage: "watching" })}\n\n`;
+    await expect(verifyWithKane(API, "run-1", verifyFetch(raw))).rejects.toThrow(/terminal/);
+  });
+});
+
+describe("loadDeliverable — canonical run behind a Kane-passed id", () => {
+  test("validates the stored run and links the public base", async () => {
+    const r = await loadDeliverable(API, "run-1", okFetch(stored()), PUBLIC);
+    expect(r.links?.briefUrl).toBe(`${PUBLIC}/?run=run-1`);
+    expect(r.links?.evidenceUrl).toBe(`${PUBLIC}/evidence/run-1`);
+    expect(r.repaired).toBe(false);
+  });
+
+  test("a red stored run is not deliverable even when Kane passed it", async () => {
+    const red = stored({ gate: { pass: false, verdictLine: "REJECT — 0/1 traced" } });
+    await expect(loadDeliverable(API, "run-1", okFetch(red), PUBLIC)).rejects.toThrow(/gate did not pass/);
+  });
+});
+
+describe("digestMarkdown — verification evidence lines", () => {
+  test("carries the Kane verdict, cost and evidence link when verification ran", async () => {
+    const r = await resolveDigest(doneFrame(sseDone()), API, okFetch(stored()), PUBLIC);
+    const withKane = {
+      ...r,
+      kane: { status: "passed", durationSec: 88, credits: 41, repairs: 1 },
+    };
+    const md = digestMarkdown(meeting, withKane);
+    expect(md).toContain("**Browser verification:** Kane PASS (88s, 41 credits) — after 1 repair(s)");
+    expect(md).toContain(`[Evidence](${PUBLIC}/evidence/run-1)`);
+  });
+
+  test("no verification line when Kane never ran", async () => {
+    const r = await resolveDigest(doneFrame(sseDone()), API, okFetch(stored()), PUBLIC);
+    const md = digestMarkdown(meeting, r);
+    expect(md).not.toContain("Browser verification");
   });
 });

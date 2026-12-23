@@ -203,6 +203,7 @@ describe("brief-client helpers", () => {
     expect(briefLinks("http://d", "sample")).toEqual({
       briefUrl: "http://d/?run=sample",
       askUrl: "http://d/?run=sample#ask",
+      evidenceUrl: "http://d/evidence/sample",
     });
     expect(() => briefLinks("http://d", "run-1/../x")).toThrow("Invalid run id");
     expect(() => briefLinks("http://d", undefined as never)).toThrow("Invalid run id");
