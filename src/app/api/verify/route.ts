@@ -4,9 +4,9 @@ import { auditBriefing, repairBriefing } from "@/lib/gate";
 import { briefVerificationObjective, kaneAvailable, kaneEnabled, kaneVerify } from "@/lib/kane";
 import { freshnessForBriefing } from "@/lib/freshness";
 import { runReceipt } from "@/lib/receipt";
-import { captureServerError } from "@/lib/sentry-capture";
+import { captureServerError, captureServerMessage } from "@/lib/sentry-capture";
 import { readableRun } from "@/lib/run-access";
-import { newRunId, runStoreConfigured, saveRun, setRunKane, type StoredRun } from "@/lib/runs";
+import { newRunId, runStoreConfigured, saveRun, setRunKane, type StoredRun, reserveVerifySlot } from "@/lib/runs";
 import { transcriptUrls } from "@/lib/tavily";
 import {
   BriefingSchema,
@@ -143,6 +143,25 @@ export async function POST(req: Request): Promise<Response> {
   }
   if (inFlight >= MAX_CONCURRENT) {
     return Response.json({ error: "Kane is busy — try again in a moment." }, { status: 429 });
+  }
+
+  // Verification is the most expensive endpoint: per-IP budget plus the
+  // global daily circuit breaker reserve before any Kane credit burns.
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const reservation = await reserveVerifySlot(ip);
+  if (reservation && !reservation.ok) {
+    if (reservation.scope === "global") {
+      void captureServerMessage("verify global daily breaker tripped", { route: "api/verify" });
+    }
+    return Response.json(
+      {
+        error: reservation.scope === "global"
+          ? "Verification capacity for today is exhausted — the breaker resets at midnight UTC."
+          : "Verification budget for this network is exhausted — try again later.",
+        ...(reservation.retryAfter ? { retryAfter: reservation.retryAfter } : {}),
+      },
+      { status: 429 },
+    );
   }
 
   const encoder = new TextEncoder();

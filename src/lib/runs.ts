@@ -185,15 +185,40 @@ function summarize(runs: StoredRun[]): RunSummary[] {
  * unreachable (local dev behaves as before); the brief route treats
  * null as allow and { ok: false } as 429.
  */
+export type SlotReservation = {
+  ok: boolean;
+  retryAfter?: number;
+  scope?: "ip" | "global";
+};
+
 export async function reserveBriefSlot(
   key: string,
-): Promise<{ ok: boolean; retryAfter?: number } | null> {
+): Promise<SlotReservation | null> {
+  return reserveSlot("reserveBrief", key, "brief");
+}
+
+// Kane verification is the most expensive thing a caller can trigger —
+// per-IP plus the global daily breaker apply before any credits burn.
+export async function reserveVerifySlot(
+  key: string,
+): Promise<SlotReservation | null> {
+  return reserveSlot("reserveVerify", key, "verify");
+}
+
+async function reserveSlot(
+  mutationName: "reserveBrief" | "reserveVerify",
+  key: string,
+  label: string,
+): Promise<SlotReservation | null> {
   const client = convexClient();
   if (!client) return null;
   try {
-    return await client.mutation(api.briefGuard.reserveBrief, { key });
+    return await client.mutation(api.briefGuard[mutationName], {
+      key,
+      serverKey: runStoreKey(),
+    });
   } catch (err) {
-    console.warn("rate limiter unreachable, allowing brief:", err instanceof Error ? err.message : err);
+    console.warn(`rate limiter unreachable, allowing ${label}:`, err instanceof Error ? err.message : err);
     return null;
   }
 }

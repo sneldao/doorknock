@@ -18,3 +18,21 @@ export async function captureServerError(
     // Reporting must never break the request path.
   }
 }
+
+// A tripped global breaker is a signal worth seeing (abuse or a bug in
+// the caps), not just a cost saving — reported as a warning, never thrown.
+export async function captureServerMessage(
+  message: string,
+  context?: Record<string, unknown>,
+): Promise<void> {
+  if (!sentryEnabled()) return;
+  try {
+    const Sentry = await import("@sentry/nextjs");
+    Sentry.captureMessage(message, {
+      level: "warning",
+      ...(context ? { extra: context } : {}),
+    });
+  } catch {
+    // Reporting must never break the request path.
+  }
+}

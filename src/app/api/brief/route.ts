@@ -2,7 +2,7 @@ import { trustSummary } from "@/lib/brief-answers";
 import { runBriefing, type RunResult } from "@/lib/crew";
 import { kaneAvailable, kaneEnabled } from "@/lib/kane";
 import { llmEnabled } from "@/lib/llm";
-import { captureServerError } from "@/lib/sentry-capture";
+import { captureServerError, captureServerMessage } from "@/lib/sentry-capture";
 import { currentUserId } from "@/lib/run-access";
 import { newRunId, reserveBriefSlot, runStoreConfigured, saveRun } from "@/lib/runs";
 import { tavilyEnabled } from "@/lib/tavily";
@@ -73,9 +73,14 @@ export async function POST(req: Request): Promise<Response> {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const reservation = await reserveBriefSlot(ip);
   if (reservation && !reservation.ok) {
+    if (reservation.scope === "global") {
+      void captureServerMessage("brief global daily breaker tripped", { route: "api/brief" });
+    }
     return Response.json(
       {
-        error: "Brief budget for this network is exhausted — try again later.",
+        error: reservation.scope === "global"
+          ? "Brief capacity for today is exhausted — the breaker resets at midnight UTC."
+          : "Brief budget for this network is exhausted — try again later.",
         ...(reservation.retryAfter ? { retryAfter: reservation.retryAfter } : {}),
       },
       { status: 429 },
