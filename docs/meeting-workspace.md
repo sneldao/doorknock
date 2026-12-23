@@ -8,6 +8,45 @@ Anna rejected v0.2.2 (app 938, version 3110) on 14 December 2026 for lack of sta
 
 **v1.0.2 was cut and submitted for review on 20 December 2026 — the app is `pending_review`.** The Tier-3 fresh-install pass ran on the real host before submission and is the verification record for everything below; see `docs/plan/anna-app-builder.md` for the run log. No Energy consumption figure is claimed anywhere in this document — CU consumption was measured, the CU↔Energy mapping remains unconfirmed.
 
+v1.1 responds to the Anna review of v1.0.x: the single-meeting workflow was sound but the product read as thin because meetings were isolated artifacts. v1.1 adds the connective tissue: series memory, calendar interop without credentials, and cross-meeting answers — all client-side, all without new permissions.
+
+## Series memory
+
+Every meeting with the same counterparty is one **series**. Grouping is normalized-subject based ("Stripe partnership sync" joins "Stripe partnership"; "Acme — Q3 check-in" does not join "Stripe" — matching is conservative by design: a false merge is worse than a false split, and splits are visible).
+
+- **The desk groups by series.** Each multi-meeting series renders as a thread: a timeline of meetings, how many are coming up, total open actions across the series, and how many of those are overdue (shown loudly, in red). One-off meetings sit in their own group below. A toggle switches back to the flat upcoming list.
+- **The series digest panel** (per series, expandable) shows the aggregated truth: every open action with its age in days and overdue state, every unanswered question, and the decision log in meeting order. Nothing here needs a model — it is a deterministic rollup over your own records.
+- **Ask is series-aware.** In a meeting that belongs to a series, bounded local Ask can answer "what did we decide?", "what is outstanding?", "when did we last meet?" across the whole thread — still zero model calls, still only from your own data.
+- **Carryover is loud.** Starting the next meeting no longer silently preloads: a dialog shows exactly what would carry — unresolved actions (with age), unanswered questions, and last meeting's decisions — each with a checkbox, before anything is created. In series view the same dialog can draw from the whole series pool, not just the previous meeting.
+
+## Calendar interop without credentials
+
+Anna apps cannot hold calendar OAuth grants, and Doorknock's design center is that no account is ever connected. v1.1 instead implements full ICS interop both directions — files and text move with the user, never with the app:
+
+- **Import .ics** — paste or upload calendar content. Multi-event files, attendee lists, descriptions and locations are parsed; RRULE recurrence is detected and surfaced as a recurrence hint. Everything goes through a review screen before saving: each event is matched against existing series by subject (join suggestions are shown, never forced), editable, and individually includable or excluded.
+- **Paste a calendar invite** — the plain-text or HTML of a calendar-invite email parses into a draft prefill: subject, time, location, people.
+- **Export .ics** — any meeting exports back to a calendar file, round-trip verified (export → parse yields the same event).
+
+## What did not change
+
+The single-meeting workflow, the evidence checker, the 0-Energy manual path, storage layout (`meetings/` keys, Anna host-managed), and the confirm-first research pipeline are unchanged. Series features are pure computation over existing meeting records — they add no network traffic, no model calls, and no new storage.
+
+## Review checklist additions (v1.1)
+
+11. Create two meetings on the same subject; confirm the desk groups them into one series with a timeline.
+12. In the older meeting, leave an action open past its due date; confirm the series shows it overdue in red, with its age.
+13. Open the series digest; confirm open actions, unanswered questions, and the decision log aggregate across both meetings.
+14. In a series meeting, Ask "what did we decide?" — confirm the answer cites decisions from both meetings, with zero model/search calls.
+15. Start the next meeting; confirm the carryover dialog lists unresolved work before anything is created; uncheck one item, confirm it does not carry.
+16. Import a two-event .ics; confirm the review screen matches one to the existing series and the other as new; exclude one, confirm only the included event saves.
+17. Paste a calendar-invite email; confirm the draft prefills subject, time, people.
+18. Export a meeting as .ics; re-import the export; confirm the event round-trips.
+19. Verify steps 11–18 issue zero `web.search`/`llm.complete` calls.
+
+---
+
+---
+
 ## One meeting, no model
 
 The core workflow needs no AI call at all. From a clean, empty app:

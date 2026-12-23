@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Doorknock — Anna App. A standalone meeting workspace (agenda, evidence, timer, decisions, carry-over) with an optional, confirm-first research brief. Bundle-only (no executas).",
   "scripts": {
-    "test": "node --test test/gate.mjs test/brief.mjs test/recovery.mjs test/audit-consistency.mjs test/meeting.mjs && node test/smoke.mjs",
+    "test": "node --test test/gate.mjs test/brief.mjs test/recovery.mjs test/audit-consistency.mjs test/meeting.mjs test/series.mjs test/ics.mjs && node test/smoke.mjs",
     "test:browser": "node test/browser-qa.mjs"
   },
   "devDependencies": {

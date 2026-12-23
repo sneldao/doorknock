@@ -762,6 +762,12 @@ try {
     await wsClickText('#workspace .dk-ed-head button', '← Desk');
     await ev(`[...document.querySelectorAll('#workspace .dk-card')].find(c=>c.textContent.includes('Stripe'))?.querySelector('[aria-label^="Start follow-up"]')?.click()`); // Next meeting
     await sleep(400);
+    // v1.1 loud carryover: a dialog shows what would carry BEFORE anything is created
+    const dlg = await ev('document.querySelector("#workspace dialog[open]")?.textContent ?? ""');
+    assert.ok(dlg.includes('Send pilot term sheet'), `carryover dialog previews the open action (got: ${dlg.slice(0,120)})`);
+    assert.ok(!dlg.includes(checkedQ), `carryover dialog omits the answered question`);
+    await wsClickText('#workspace dialog[open] button', 'Start with selected');
+    await sleep(400);
     await wsTab("Meeting");
     const aText = await ev('[...document.querySelectorAll("#workspace .dk-pane input")].map(i=>i.value).join("|")');
     assert.ok(aText.includes('Send pilot term sheet'), `open action carried (inputs: ${aText.slice(0,160)})`);

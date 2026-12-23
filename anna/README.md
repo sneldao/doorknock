@@ -1,14 +1,17 @@
 # Doorknock — Anna App
 
-**A meeting workspace, not just a brief.** A bundle-only Anna App (no
-executas): prepare an agenda and question playbook, check your own pasted
-evidence, run the meeting on a real timer, record decisions and owned
-actions — and carry open work into the next meeting. Research (host
-`web.search` 30-day sweep → `llm.complete` draft → auditor gate → saved
-source-audited briefing) is a separate, confirm-first step that never runs
-on its own.
+**Meetings that know each other.** A bundle-only Anna App (no executas):
+meetings group into series — a thread per counterparty with a visible
+timeline, aggregated open work, and a decision log. Prepare an agenda and
+question playbook, check your own pasted evidence, run the meeting on a
+real timer, record decisions and owned actions, and carry open work into
+the next meeting — loudly, with a preview of exactly what carries. Calendar
+interop is .ics both directions plus invite paste-parsing: no account is
+ever connected. Research (host `web.search` 30-day sweep → `llm.complete`
+draft → auditor gate → saved source-audited briefing) is a separate,
+confirm-first step that never runs on its own.
 
-**Status:** REJECTED — v0.2.2 (app id 938, version 3110) was rejected on 14 December 2026 for **lack of standalone utility**, not a reproducible bug. v1.0 is a local redesign toward the standalone meeting workspace described in `../docs/meeting-workspace.md` — **not published, not submitted**; the [publishing standards](https://anna.partners/docs#apppublish) effective 9 December 2026 supersede the earlier review assumptions. The sections below still describe the existing bundle, but the release/submission history further down is kept for provenance only.
+**Status:** v1.1 in development — the connected-series release responding to the v1.0.x review feedback ("too limited in scope", 21 December 2026). v0.2.2 (app id 938, version 3110) was rejected on 14 December 2026 for **lack of standalone utility**; v1.0.2 was submitted 20 December 2026 and its review asked for a richer, more connected workflow. v1.1 is described in `../docs/meeting-workspace.md` — **not published, not submitted**; the [publishing standards](https://anna.partners/docs#apppublish) effective 9 December 2026 supersede the earlier review assumptions. The sections below still describe the existing bundle, but the release/submission history further down is kept for provenance only.
 
 ## Layout
 
@@ -20,6 +23,8 @@ bundle/
   app.js        panes, host wiring, entry payload, checkpoint resume, cost confirm — DOM only
   workspace.js  meeting desk + editor UI (mountWorkspace; shared verbatim with the web app)
   meeting.js    shared meeting model — create/next/playbook/checkEvidence/ask/format/valid
+  series.js     series model — groupSeries/digest/carryover/series-scoped ask
+  ics.js        calendar interop — .ics parse/export round-trip + invite paste-parsing
   meeting-store.js  meetings/ storage adapters — Anna bucket and browser localStorage
   research-cost.js  upfront CU estimate for the optional research step
   brief.js      prompt builders, strict parsers, the run pipeline (no DOM)

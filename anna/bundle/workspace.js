@@ -15,6 +15,8 @@ import {
   MEETING_KINDS,
 } from "./meeting.js";
 import { deskIllustration, playbookIcon, magnifierIcon } from "./desk-art.js";
+import { groupSeries, seriesDigest, carryoverPreview, nextMeetingSelective, seriesCarryoverPool, nextInSeries, askSeries, seriesKey } from "./series.js";
+import { parseIcs, icsToMeetings, exportIcs, parseInviteText } from "./ics.js";
 
 const TABS = [
   ["prepare", "Prepare"],
@@ -62,6 +64,20 @@ function localNow() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Compact human date/time: "28 Dec 2026" or "28 Dec 2026, 19:03" — every
+ *  user-facing render of meetingAt goes through this so raw ISO never
+ *  leaks into the desk, series meta or digests. Lexicographic comparisons
+ *  still use the raw string elsewhere. */
+function fmtWhen(raw) {
+  if (!raw) return "no date";
+  const d = new Date(raw.includes("T") || raw.includes(" ") ? raw : `${raw}T00:00`);
+  if (Number.isNaN(d.getTime())) return raw.slice(0, 10);
+  const date = d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const hasTime = /T\d{2}:\d{2}|\s\d{2}:\d{2}/.test(raw);
+  if (!hasTime) return date;
+  return `${date}, ${d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 }
 
 function exampleMeeting() {
@@ -117,6 +133,10 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
   let deskLoading = true;
   let search = "";
   let deskFilter = "all"; // all | upcoming | undated | earlier | followups
+  let deskMode = "series"; // series | date — series is the relationship view
+  let importState = null; // {drafts: [{draft, recurring, allDay, include, seriesMatch}], errors: []} while reviewing
+  const seriesAnswers = {}; // seriesKey -> latest series-ask reply (survives re-render)
+  const seriesOpen = new Set(); // seriesKeys whose digest panel is expanded — render() must not collapse the answer the user just asked for
   let deskStatus = "";
   let doc = null; // working copy; saved form lives in `meetings`
   let dirty = false;
@@ -209,6 +229,116 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       );
       dialog.oncancel = () => resolve("cancel"); // one handler — never stacks
       dialog.showModal();
+    });
+  }
+
+  /** Loud carryover: before a follow-up meeting exists, show exactly what
+   *  would come forward — unresolved actions with their ages and overdue
+   *  state, unanswered questions, and what was decided last time — and let
+   *  each item be opted out. The old silent copy made the series memory
+   *  invisible; this panel is where the user learns the thread exists. */
+  /** Shared carryover dialog body. `preview` is {actions, questions,
+   *  decisionsRecap, empty} with items carrying whatever key shape the
+   *  caller uses; keyOf(kind, item) extracts it. onStart receives the
+   *  drop sets and produces the follow-up meeting. */
+  function openCarryoverDialog({ title, preview, keyOf, onStart }) {
+    const boxes = [];
+    const itemRow = (kind, item) => {
+      const box = el("input", { type: "checkbox", checked: "", "aria-label": `carry forward: ${item.text}` });
+      box.checked = true;
+      boxes.push({ kind, key: keyOf(kind, item), box });
+      const bits = [item.text];
+      if (item.owner) bits.push(`owner: ${item.owner}`);
+      if (item.due) bits.push(`due: ${item.due}`);
+      const meta = [];
+      if (item.overdueDays) meta.push(`${item.overdueDays}d overdue`);
+      else if (item.ageDays !== null && item.ageDays > 0) meta.push(`${item.ageDays}d old`);
+      return el(
+        "label",
+        { class: "dk-carry-item" },
+        box,
+        el("span", { class: "dk-carry-text", text: bits.join(" — ") }),
+        meta.length ? el("span", { class: "dk-carry-age", text: meta.join(" ") }) : null,
+        item.overdueDays ? el("span", { class: "dk-overdue", text: "overdue" }) : null,
+      );
+    };
+    const startWith = (drop) => {
+      dialog.close();
+      const target = onStart(drop);
+      if (target) void openMeeting(target, { fresh: true });
+    };
+    const confirm = btn("Start with selected", () => {
+      const drop = { actions: new Set(), questions: new Set() };
+      for (const { kind, key, box } of boxes) {
+        if (!box.checked) drop[kind].add(key);
+      }
+      startWith(drop);
+    }, "dk-btn dk-primary");
+    dialog.replaceChildren(
+      el("h2", { text: title }),
+      preview.empty
+        ? el("p", { text: "Nothing unresolved carries forward — the follow-up starts clean." })
+        : el("p", { class: "dk-note", text: "Unresolved work comes forward. Uncheck anything the follow-up should drop." }),
+      preview.decisionsRecap
+        ? el(
+            "div",
+            { class: "dk-carry-decisions" },
+            el("h3", { text: "Decided last time" }),
+            el("p", { text: preview.decisionsRecap }),
+          )
+        : null,
+      preview.actions.length
+        ? el(
+            "div",
+            { class: "dk-carry-group" },
+            el("h3", { text: `Open actions (${preview.actions.length})` }),
+            ...preview.actions.map((a) => itemRow("actions", a)),
+          )
+        : null,
+      preview.questions.length
+        ? el(
+            "div",
+            { class: "dk-carry-group" },
+            el("h3", { text: `Unanswered questions (${preview.questions.length})` }),
+            ...preview.questions.map((q) => itemRow("questions", q)),
+          )
+        : null,
+      el(
+        "div",
+        { class: "dk-dialog-actions" },
+        confirm,
+        btn("Start empty", () => {
+          startWith({
+            actions: new Set(preview.actions.map((a) => keyOf("actions", a))),
+            questions: new Set(preview.questions.map((q) => keyOf("questions", q))),
+          });
+        }, "dk-btn"),
+        btn("Cancel", () => dialog.close(), "dk-btn"),
+      ),
+    );
+    dialog.oncancel = () => {};
+    dialog.showModal();
+  }
+
+  /** Per-meeting follow-up: carries this meeting's unresolved work, opted
+   *  out by original item index. */
+  function carryoverDialog(m) {
+    openCarryoverDialog({
+      title: `Next meeting with ${m.subject?.trim() || "this counterparty"}`,
+      preview: carryoverPreview(m),
+      keyOf: (kind, item) => item.index,
+      onStart: (drop) => nextMeetingSelective(m, drop),
+    });
+  }
+
+  /** Series follow-up: the pool is the whole thread's unresolved work,
+   *  deduped across chained copies — opted out by normalised text. */
+  function carryoverSeriesDialog(g) {
+    openCarryoverDialog({
+      title: `Next meeting in the ${g.subject} series`,
+      preview: seriesCarryoverPool(g.meetings),
+      keyOf: (kind, item) => item.key,
+      onStart: (drop) => nextInSeries(g.meetings, drop),
     });
   }
 
@@ -517,10 +647,20 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
                 repaint();
               },
             },
-            [["all", "All"], ["upcoming", "Upcoming"], ["undated", "Undated"], ["earlier", "Earlier"], ["followups", "Open follow-ups"]].map(([v, l]) =>
+            (deskMode === "date"
+              ? [["all", "All"], ["upcoming", "Upcoming"], ["undated", "Undated"], ["earlier", "Earlier"], ["followups", "Open follow-ups"]]
+              : [["all", "All"], ["followups", "Open follow-ups"]]
+            ).map(([v, l]) =>
               el("option", { value: v, text: l, selected: deskFilter === v ? "" : null }),
             ),
           ),
+          el(
+            "div",
+            { class: "dk-viewtoggle", role: "group", "aria-label": "Desk layout" },
+            btn("Series", () => { deskMode = "series"; if (!["all", "followups"].includes(deskFilter)) deskFilter = "all"; repaint(); }, `dk-btn dk-small${deskMode === "series" ? " dk-toggle-on" : " dk-quiet"}`),
+            btn("By date", () => { deskMode = "date"; repaint(); }, `dk-btn dk-small${deskMode === "date" ? " dk-toggle-on" : " dk-quiet"}`),
+          ),
+          btn("Import calendar", () => importDialog(), "dk-btn dk-small dk-quiet", { title: "Import an .ics file or paste a calendar invite — nothing is saved until you review it" }),
         ),
       );
       kids.push(currentDeskList());
@@ -552,6 +692,8 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       const hay = `${m.subject} ${m.kind} ${m.people}`.toLowerCase();
       return hay.includes(search.trim().toLowerCase());
     };
+    if (deskMode === "series") return seriesDeskList(match);
+    if (importState) return importReviewList();
     const upcoming = meetings.filter((m) => m.meetingAt && m.meetingAt >= now && match(m)).sort((a, b) => a.meetingAt.localeCompare(b.meetingAt));
     const undated = meetings.filter((m) => !m.meetingAt && match(m));
     const past = meetings.filter((m) => m.meetingAt && m.meetingAt < now && match(m)).sort((a, b) => b.meetingAt.localeCompare(a.meetingAt));
@@ -565,6 +707,311 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       deskFilter === "all" || deskFilter === "undated" ? undated : [],
       deskFilter === "all" || deskFilter === "earlier" ? past : [],
     );
+  }
+
+  /** The relationship view: meetings grouped into series threads. A series
+   *  is a counterparty, not an event — the desk leads with what the thread
+   *  still owes you (open work aggregated across every meeting in it). */
+  function seriesDeskList(match) {
+    if (importState) return importReviewList();
+    const hasOpenWork = (m) =>
+      (m.actions ?? []).some((a) => a.text.trim() && !a.done) ||
+      (m.questions ?? []).some((q) => q.text.trim() && !q.done);
+    const matched = meetings.filter(match).filter((m) => deskFilter !== "followups" || hasOpenWork(m));
+    const groups = groupSeries(matched);
+    const multi = groups.filter((g) => g.size > 1);
+    const single = groups.filter((g) => g.size === 1);
+    const today = new Date().toISOString().slice(0, 10);
+    const kids = [];
+    if (!groups.length) {
+      kids.push(el("p", { class: "dk-note", text: "Nothing matches that search." }));
+    }
+    for (const g of multi) kids.push(seriesSection(g, today));
+    if (single.length) {
+      kids.push(
+        el(
+          "section",
+          {},
+          el("h2", { class: "dk-desk-group", text: "One-off meetings" }),
+          ...single.map((g) => deskRow(g.meetings[0])),
+        ),
+      );
+    }
+    return el("div", { class: "dk-desk-list" }, ...kids);
+  }
+
+  function seriesSection(g, today) {
+    const digest = seriesDigest(g.meetings, today);
+    const overdue = digest.openActions.filter((a) => a.overdueDays).length;
+    const upcoming = g.meetings.filter((m) => m.meetingAt && m.meetingAt >= localNow()).sort((a, b) => a.meetingAt.localeCompare(b.meetingAt))[0];
+    const metaBits = [`${g.size} meetings`];
+    if (upcoming) metaBits.push(`next ${fmtWhen(upcoming.meetingAt)}`);
+    if (digest.openActions.length) metaBits.push(`${digest.openActions.length} open action${digest.openActions.length === 1 ? "" : "s"}`);
+    if (digest.decisionLog.length) metaBits.push(`${digest.decisionLog.length} decision record${digest.decisionLog.length === 1 ? "" : "s"}`);
+    return el(
+      "section",
+      { class: "dk-series" },
+      el(
+        "div",
+        { class: "dk-series-head" },
+        el(
+          "div",
+          { class: "dk-series-title" },
+          el("h2", { class: "dk-series-subject", text: g.subject }),
+          el("span", { class: "dk-series-meta", text: metaBits.join(" · ") }),
+          overdue ? el("span", { class: "dk-overdue", text: `${overdue} overdue` }) : null,
+        ),
+        el(
+          "div",
+          { class: "dk-series-actions" },
+          btn("Next meeting", () => carryoverSeriesDialog(g), "dk-btn dk-small", { "aria-label": `Start follow-up meeting in the ${g.subject} series` }),
+        ),
+      ),
+      seriesDigestPanel(g, digest, today),
+      ...[...g.meetings].sort((a, b) => (b.meetingAt || "").localeCompare(a.meetingAt || "")).map(deskRow),
+    );
+  }
+
+  /** The thread made visible: timeline, aggregated open work with ages,
+   *  the decision log, and a series-scoped ask. Collapsed by default —
+   *  the header already carries the summary. */
+  function seriesDigestPanel(g, digest, today) {
+    const fmt = (m) => (m ? fmtWhen(m) : "undated");
+    const timeline = g.meetings
+      .filter((m) => m.meetingAt)
+      .map((m) => `${fmt(m.meetingAt)}${m.meetingAt >= localNow() ? " (scheduled)" : ""}`)
+      .join(" → ");
+    const askBox = el("input", {
+      class: "dk-input dk-grow",
+      placeholder: "Ask across the series — e.g. what did we decide?",
+      maxlength: 400,
+      "aria-label": `Ask across the ${g.subject} series`,
+    });
+    const answer = seriesAnswers[g.key]
+      ? el("pre", { class: "dk-answer", role: "status", text: seriesAnswers[g.key] })
+      : null;
+    return el(
+      "details",
+      {
+        class: "dk-digest",
+        open: seriesOpen.has(g.key) ? "" : null,
+        ontoggle: (e) => {
+          if (e.currentTarget.open) seriesOpen.add(g.key);
+          else seriesOpen.delete(g.key);
+        },
+      },
+      el("summary", { text: `Series thread — timeline, open work, decisions` }),
+      el(
+        "div",
+        { class: "dk-digest-body" },
+        timeline ? el("p", { class: "dk-timeline", text: timeline }) : el("p", { class: "dk-note", text: "No dated meetings yet." }),
+        digest.openActions.length
+          ? el(
+              "div",
+              {},
+              el("h4", { text: `Open actions across the series (${digest.openActions.length})` }),
+              el(
+                "ul",
+                { class: "dk-openwork" },
+                digest.openActions.slice(0, 8).map((a) =>
+                  el(
+                    "li",
+                    {},
+                    `${a.text} — from ${fmt(a.meetingAt)}`,
+                    a.owner ? ` · ${a.owner}` : "",
+                    a.due ? ` · due ${a.due}` : "",
+                    a.overdueDays ? ` · ${a.overdueDays}d overdue` : a.ageDays ? ` · ${a.ageDays}d old` : "",
+                  ),
+                ),
+                digest.openActions.length > 8 ? el("li", { class: "dk-note", text: `…and ${digest.openActions.length - 8} more` }) : null,
+              ),
+            )
+          : el("p", { class: "dk-note", text: "No open actions anywhere in the series." }),
+        digest.decisionLog.length
+          ? el(
+              "div",
+              {},
+              el("h4", { text: "Decision log" }),
+              el(
+                "ul",
+                { class: "dk-openwork" },
+                digest.decisionLog.slice(-4).map((d) => el("li", {}, `${fmt(d.meetingAt)} — ${d.decisions.length > 140 ? `${d.decisions.slice(0, 140)}…` : d.decisions}`)),
+              ),
+            )
+          : null,
+        el(
+          "form",
+          {
+            class: "dk-ask-form",
+            onsubmit: (e) => {
+              e.preventDefault();
+              const q = askBox.value.trim();
+              if (!q) return;
+              seriesAnswers[g.key] = askSeries(g.meetings, q) ?? "That question is not series-shaped — open a meeting and ask it there.";
+              askBox.value = "";
+              render();
+            },
+          },
+          askBox,
+          btn("Ask", null, "dk-btn", { type: "submit" }),
+        ),
+        answer,
+      ),
+    );
+  }
+
+  /** Import review — drafts never save silently. Every row shows what will
+   *  be stored and whether it joins an existing series. */
+  function importReviewList() {
+    const s = importState;
+    const toggle = btn("Save 0 meetings", () => void saveImport(), "dk-btn dk-primary");
+    const refresh = () => {
+      const n = s.drafts.filter((d) => d.include).length;
+      toggle.textContent = `Save ${n} meeting${n === 1 ? "" : "s"}`;
+      toggle.disabled = !n;
+    };
+    s.refreshImportCount = refresh;
+    const rows = s.drafts.map((d, i) =>
+      el(
+        "article",
+        { class: "dk-card dk-import-row" },
+        el(
+          "label",
+          { class: "dk-carry-item" },
+          (() => {
+            const box = el("input", { type: "checkbox", "aria-label": `include ${d.draft.subject}` });
+            box.checked = d.include;
+            box.onchange = () => { d.include = box.checked; refresh(); };
+            return box;
+          })(),
+          el(
+            "span",
+            { class: "dk-carry-text" },
+            el("strong", { text: d.draft.subject || "Untitled" }),
+            ` — ${fmtWhen(d.draft.meetingAt)} · ${d.draft.duration} min`,
+            d.draft.people ? ` · ${d.draft.people.slice(0, 80)}` : "",
+          ),
+          d.recurring ? el("span", { class: "dk-series-chip", text: "recurring" }) : null,
+          d.seriesMatch ? el("span", { class: "dk-series-chip dk-chip-join", text: `joins series: ${d.seriesMatch}` }) : null,
+        ),
+      ),
+    );
+    queueMicrotask(refresh);
+    return el(
+      "div",
+      { class: "dk-desk-list" },
+      el(
+        "section",
+        { class: "dk-import-review" },
+        el("h2", { class: "dk-desk-group", text: `Import review — ${s.drafts.length} meeting${s.drafts.length === 1 ? "" : "s"} found` }),
+        s.errors.length
+          ? el("ul", { class: "dk-import-errors" }, s.errors.map((e) => el("li", { class: "dk-note", text: e })))
+          : null,
+        ...rows,
+        el(
+          "div",
+          { class: "dk-dialog-actions" },
+          toggle,
+          btn("Cancel import", () => { importState = null; render(); }, "dk-btn"),
+        ),
+      ),
+    );
+  }
+
+  async function saveImport() {
+    const s = importState;
+    if (!s) return;
+    const chosen = s.drafts.filter((d) => d.include).map((d) => d.draft);
+    if (!chosen.length) return;
+    let saved = 0;
+    const failures = [];
+    for (const draft of chosen) {
+      try {
+        await initialList.catch(() => {});
+        await store.save(draft);
+        const idx = meetings.findIndex((m) => m.id === draft.id);
+        if (idx >= 0) meetings[idx] = draft;
+        else meetings.push(draft);
+        saved += 1;
+      } catch {
+        failures.push(draft.subject || "Untitled");
+      }
+    }
+    importState = null;
+    deskStatus = failures.length
+      ? `Imported ${saved}; ${failures.length} failed to save (${failures.join(", ")}) — try again.`
+      : "";
+    if (!failures.length) announce(`Imported ${saved} meeting${saved === 1 ? "" : "s"}.`);
+    render();
+  }
+
+  /** Import entry: a file picker for .ics plus paste boxes for raw calendar
+   *  text or a copied invite. Nothing is written at this point — parsing
+   *  only fills the review screen. */
+  function importDialog() {
+    const fileInput = el("input", { type: "file", accept: ".ics,text/calendar", class: "dk-input" });
+    const paste = el("textarea", { class: "dk-input dk-import-paste", rows: 6, placeholder: "…or paste .ics content here", "aria-label": "Paste .ics content" });
+    const invite = el("textarea", { class: "dk-input dk-import-paste", rows: 4, placeholder: "…or paste a calendar invite email here (single meeting)", "aria-label": "Paste a calendar invite" });
+    const errLine = el("p", { class: "dk-error", role: "alert" });
+    const openParsed = (text) => {
+      const { events, errors } = parseIcs(text);
+      if (!events.length) {
+        errLine.textContent = errors.length ? errors.join("; ") : "No events found in that input.";
+        return;
+      }
+      const existing = new Set(meetings.map((m) => seriesKey(m.subject)).filter(Boolean));
+      const seen = new Set();
+      const drafts = icsToMeetings(events).map((d) => {
+        const key = seriesKey(d.draft.subject);
+        let seriesMatch = null;
+        if (key && existing.has(key)) {
+          seriesMatch = meetings.find((m) => seriesKey(m.subject) === key)?.subject?.trim() ?? null;
+        } else if (key && seen.has(key)) {
+          seriesMatch = "another imported meeting";
+        }
+        if (key) seen.add(key);
+        return { ...d, include: true, seriesMatch };
+      });
+      dialog.close();
+      importState = { drafts, errors };
+      deskMode = "series";
+      render();
+    };
+    dialog.replaceChildren(
+      el("h2", { text: "Import calendar" }),
+      el("p", { class: "dk-note", text: "Files and pasted text never leave this app — parsing is local, and nothing is saved until the review screen. No calendar account is connected, ever." }),
+      fileInput,
+      paste,
+      invite,
+      errLine,
+      el(
+        "div",
+        { class: "dk-dialog-actions" },
+        btn("Review .ics import", () => {
+          const file = fileInput.files?.[0];
+          if (file) {
+            file.text().then(openParsed, () => { errLine.textContent = "Could not read that file."; });
+          } else if (paste.value.trim()) {
+            openParsed(paste.value);
+          } else {
+            errLine.textContent = "Choose an .ics file or paste its content first.";
+          }
+        }, "dk-btn dk-primary"),
+        btn("Use pasted invite", () => {
+          const parsed = parseInviteText(invite.value);
+          if (!parsed) {
+            errLine.textContent = "Could not find invite details in that text — paste the invite body with its When/Who lines.";
+            return;
+          }
+          dialog.close();
+          void openMeeting(createMeeting(parsed), { fresh: true });
+        }, "dk-btn"),
+        btn("Cancel", () => dialog.close(), "dk-btn"),
+      ),
+    );
+    fileInput.onchange = () => { paste.value = ""; };
+    dialog.oncancel = () => {};
+    dialog.showModal();
   }
 
   function deskList(upcoming, undated, past, followups = null) {
@@ -591,7 +1038,9 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
 
   function deskRow(m) {
     const open = (m.actions ?? []).filter((a) => a.text.trim() && !a.done);
-    const when = m.meetingAt ? m.meetingAt.replace("T", " ") : "no date";
+    const today = new Date().toISOString().slice(0, 10);
+    const overdueCount = open.filter((a) => a.due?.trim() && a.due.trim().slice(0, 10) < today).length;
+    const when = fmtWhen(m.meetingAt);
     const first = open[0];
     const detail = first
       ? ` — ${first.text.trim()}${first.owner?.trim() ? ` (${first.owner.trim()}${first.due?.trim() ? `, due ${first.due.trim()}` : ""})` : first.due?.trim() ? ` (due ${first.due.trim()})` : ""}`
@@ -610,7 +1059,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
           title: `Still needed: ${preparation(m).filter((x) => !x.ok).map((x) => x.name).join("; ") || "nothing — ready"}`,
         }),
         open.length
-          ? el("span", { class: "dk-card-open", text: `${open.length} open action${open.length === 1 ? "" : "s"}${detail}` })
+          ? el("span", { class: `dk-card-open${overdueCount ? " dk-open-overdue" : ""}`, text: `${open.length} open action${open.length === 1 ? "" : "s"}${overdueCount ? ` — ${overdueCount} overdue` : ""}${detail}` })
           : null,
       ),
       el(
@@ -622,7 +1071,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
           copy.meetingAt = "";
           void openMeeting(copy, { fresh: true });
         }, "dk-btn dk-small", { "aria-label": `Duplicate ${m.subject || "meeting"}` }),
-        btn("Next meeting", () => void openMeeting(nextMeeting(m), { fresh: true }), "dk-btn dk-small", { "aria-label": `Start follow-up meeting after ${m.subject || "meeting"}` }),
+        btn("Next meeting", () => carryoverDialog(m), "dk-btn dk-small", { "aria-label": `Start follow-up meeting after ${m.subject || "meeting"}` }),
         btn("Delete", () => void removeMeeting(m.id), "dk-btn dk-small dk-danger", { "aria-label": `Delete ${m.subject || "meeting"}` }),
       ),
     );
@@ -1179,12 +1628,24 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       "What should I say first?",
       "What is the objective?",
       "What did we decide?",
+      "When did we last meet?",
       "Which sources need review?",
       "Show evidence 1",
     ];
+    // Series-shaped questions ("what did we decide", "outstanding", "when
+    // did we last meet") span the whole thread when one exists; everything
+    // else answers from this meeting only — scope is always stated.
+    const seriesMs = meetings.filter((x) => seriesKey(x.subject) && seriesKey(x.subject) === seriesKey(doc.subject));
+    const askHere = (q) => {
+      if (seriesMs.length > 1) {
+        const wide = askSeries(seriesMs, q);
+        if (wide) return wide;
+      }
+      return askMeeting(doc, q);
+    };
     const chip = (q) =>
       btn(q, () => {
-        briefText = askMeeting(doc, q);
+        briefText = askHere(q);
         render();
         wrap.querySelector(".dk-answer")?.scrollIntoView({ block: "nearest" });
       }, "dk-btn dk-chip");
@@ -1199,6 +1660,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
         btn("Copy text", () => void copyOut("text"), "dk-btn"),
         btn("Copy follow-up email", () => void copyOut("followup"), "dk-btn"),
         btn("Download .md", downloadMd, "dk-btn"),
+        btn("Download .ics", downloadIcs, "dk-btn", { title: exportIcs(doc) ? "Add this meeting back to your calendar" : "Needs a subject and a date/time" }),
         btn("Print", () => window.print(), "dk-btn"),
         copyMsg ? el("span", { class: "dk-note", role: "status", text: copyMsg }) : null,
       ),
@@ -1206,7 +1668,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
         "div",
         { class: "dk-ask" },
         el("h3", { class: "dk-ask-head", text: "Ask this brief" }),
-        el("p", { class: "dk-note", text: "From this meeting only." }),
+        el("p", { class: "dk-note", text: seriesMs.length > 1 ? `Series-shaped questions span all ${seriesMs.length} meetings on this subject; the rest answer from this meeting only.` : "From this meeting only." }),
         el(
           "div",
           { class: "dk-quick" },
@@ -1226,7 +1688,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
               e.preventDefault();
               const input = e.target.querySelector("input");
               if (input.value.trim()) {
-                briefText = askMeeting(doc, input.value);
+                briefText = askHere(input.value);
                 input.value = "";
                 render();
                 wrap.querySelector(".dk-answer")?.scrollIntoView({ block: "nearest" });
@@ -1317,6 +1779,19 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       briefText = text; // selectable fallback for THIS doc/tab only
     }
     render();
+  }
+
+  function downloadIcs() {
+    const ics = exportIcs(doc);
+    if (!ics) {
+      copyMsg = "Add a subject and a date/time before exporting to a calendar.";
+      render();
+      return;
+    }
+    const blob = new Blob([ics], { type: "text/calendar" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: `${(doc.subject || "meeting").replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.ics` });
+    a.click();
+    URL.revokeObjectURL(a.href);
   }
 
   function downloadMd() {

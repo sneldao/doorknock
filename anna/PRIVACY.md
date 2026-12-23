@@ -45,7 +45,11 @@ how that maps to the publishing-standard Energy bands is **unconfirmed** —
 no Energy figure is claimed.
 
 No email address, calendar, contacts, or account data is read — Doorknock
-never requests those scopes.
+never requests those scopes. Calendar interop is user-carried: when you
+paste calendar content, an invite email, or choose an .ics file, that text
+is parsed locally in the app and becomes ordinary `meetings/` records —
+the file never leaves the app, no calendar service is ever connected, and
+exporting .ics produces a local download only.
 
 ## Contact
 

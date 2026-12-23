@@ -127,6 +127,73 @@ try {
     return true}`);
   await shot("ws-research-1280.png", 1280, 800);
 
+  // ── 7. v1.1 series memory — seed a two-meeting thread with overdue work ──
+  const day = 86400000;
+  const now = Date.now();
+  const iso = (t) => new Date(t).toISOString();
+  const seedMeeting = (id, over) => post("/__kv", { op: "set", key: `meetings/${id}`, value: {
+    v: 1, id,
+    subject: "Meridian Systems partnership",
+    kind: "partnership",
+    people: "Meridian platform team",
+    objective: "Agree the integration pilot scope and commercial frame",
+    duration: 45,
+    meetingAt: iso(now - 21 * day),
+    agenda: [{ text: "Pilot scope", minutes: 20 }, { text: "Commercials", minutes: 20 }],
+    questions: [
+      { text: "Who signs off the pilot success criteria?", done: true },
+      { text: "What volume commitment do they need for tier-2 pricing?", done: false },
+    ],
+    evidence: [],
+    notes: "",
+    decisions: "Pilot covers settlement reconciliation only, not payouts. Meridian to provide sandbox access before the next session.",
+    actions: [
+      { text: "Share pilot success-criteria draft", owner: "Us", due: iso(now - 14 * day).slice(0, 10), done: true },
+      { text: "Send revised tier-2 pricing proposal", owner: "Us", due: iso(now - 7 * day).slice(0, 10), done: false },
+      { text: "Confirm sandbox access is live", owner: "Meridian", due: iso(now - 3 * day).slice(0, 10), done: false },
+    ],
+    opening: "",
+    ...over,
+  }});
+  await seedMeeting("cap-series-past", {});
+  await seedMeeting("cap-series-next", {
+    meetingAt: iso(now + 5 * day),
+    questions: [], actions: [], decisions: "",
+    objective: "Close the pilot commercial frame",
+  });
+  await post("/__kv", { op: "set", key: "meetings/cap-oneoff", value: {
+    v: 1, id: "cap-oneoff",
+    subject: "Quasar intake call",
+    kind: "general", people: "", objective: "", duration: 30,
+    meetingAt: iso(now + 3 * day),
+    agenda: [], questions: [], evidence: [], notes: "", decisions: "", actions: [],
+    opening: "",
+  }});
+  await cli("open", BASE);
+  for (let i = 0; i < 40; i += 1) {
+    if (await fev('d=>!!d.querySelector(".dk-series")')) break;
+    await sleep(250);
+  }
+  await sleep(300);
+  await shot("ws-series-1280.png", 1280, 800);
+  await shot("ws-series-390.png", 390, 844);
+
+  // ── 8. the series digest — open work across the whole thread ────────
+  await fev(`d=>{
+    const s=[...d.querySelectorAll(".dk-digest summary")][0];
+    if(s){s.click();return "open"} return "no-digest"}`);
+  await sleep(400);
+  await shot("ws-series-digest-1280.png", 1280, 800);
+
+  // ── 9. loud carryover — the dialog shows what carries before creation ──
+  await fev(`d=>{
+    const b=[...d.querySelectorAll('[aria-label^="Start follow-up meeting in the"]')][0];
+    if(b){b.click();return "clicked"} return "no-button"}`);
+  await sleep(500);
+  await shot("ws-carryover-1280.png", 1280, 800);
+  await fev('d=>{const dlg=d.querySelector("dialog[open]"); if(dlg) dlg.close(); return true}');
+  await sleep(300);
+
   console.log("workspace captures done");
 } finally {
   server.kill();
