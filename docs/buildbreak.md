@@ -150,6 +150,19 @@ anonymous briefs unchanged, signed-in runs carry the user id and the
 library filters to their briefs. Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
 
+## Deploy key (2026-12-23)
+
+CLI account auth proved fragile — the project was created under an
+anonymous CLI account on 12-15 and later logins for other projects
+orphaned it, blocking the prod deploy. A scoped production deploy key
+(`deployment:deploy` only, name `local-cli-deploy`) now lives in local
+`.env.local` as `CONVEX_DEPLOY_KEY` (chmod 600, gitignored — never commit
+it). Prod deploys:
+`CONVEX_DEPLOY_KEY=$(grep '^CONVEX_DEPLOY_KEY=' .env.local | cut -d= -f2-) npx convex deploy --yes`.
+Rotate from dashboard → doorknock → production deployment → Settings →
+Deploy Keys. Used same-day to push `setRunKane` + the `kane` schema
+field to prod after the Sprite deploy of the evidence-page work.
+
 ## Photon messaging pilot (dev, 2026-12-19)
 
 Photon is now the strongest remaining partner fit because messaging is a
