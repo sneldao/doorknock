@@ -11,7 +11,7 @@ ever connected. Research (host `web.search` 30-day sweep → `llm.complete`
 draft → auditor gate → saved source-audited briefing) is a separate,
 confirm-first step that never runs on its own.
 
-**Status:** v1.1 in development — the connected-series release responding to the v1.0.x review feedback ("too limited in scope", 21 December 2026). v0.2.2 (app id 938, version 3110) was rejected on 14 December 2026 for **lack of standalone utility**; v1.0.2 was submitted 20 December 2026 and its review asked for a richer, more connected workflow. v1.1 is described in `../docs/meeting-workspace.md` — **not published, not submitted**; the [publishing standards](https://anna.partners/docs#apppublish) effective 9 December 2026 supersede the earlier review assumptions. The sections below still describe the existing bundle, but the release/submission history further down is kept for provenance only.
+**Status:** v1.2 in development (transcript extraction, series-aware briefs, living calendar interop, attendee research) — the connected-series release responding to the v1.0.x review feedback ("too limited in scope", 21 December 2026). v0.2.2 (app id 938, version 3110) was rejected on 14 December 2026 for **lack of standalone utility**; v1.0.2 was submitted 20 December 2026 and its review asked for a richer, more connected workflow. v1.1 is described in `../docs/meeting-workspace.md` — **not published, not submitted**; the [publishing standards](https://anna.partners/docs#apppublish) effective 9 December 2026 supersede the earlier review assumptions. The sections below still describe the existing bundle, but the release/submission history further down is kept for provenance only.
 
 ## Layout
 
@@ -25,6 +25,7 @@ bundle/
   meeting.js    shared meeting model — create/next/playbook/checkEvidence/ask/format/valid
   series.js     series model — groupSeries/digest/carryover/series-scoped ask
   ics.js        calendar interop — .ics parse/export round-trip + invite paste-parsing
+  transcript.js epistemic transcript extraction — parse/prompt/chunk/verify/merge
   meeting-store.js  meetings/ storage adapters — Anna bucket and browser localStorage
   research-cost.js  upfront CU estimate for the optional research step
   brief.js      prompt builders, strict parsers, the run pipeline (no DOM)

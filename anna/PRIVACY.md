@@ -30,6 +30,13 @@ The manual workspace path (agenda, evidence, timer, decisions, carry-over)
 makes **no model or search calls** — its only network traffic is the Anna
 host storage above.
 
+Transcript extraction, when you paste a transcript and confirm, sends that
+transcript excerpt to `llm.complete` (the model on your Anna account / your
+BYOK key) for structuring — chunked when long, never searched, never stored
+beyond the items you accept and their evidence quotes. Attendee names you
+enter for research are disclosed verbatim in the confirmation dialog before
+anything runs.
+
 If you explicitly start the optional research step, and only after reviewing
 the dedicated research fields:
 

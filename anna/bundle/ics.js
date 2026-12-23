@@ -189,15 +189,21 @@ export function icsToMeetings(events) {
       noteParts.push(`Repeats ${every} in the calendar — meetings on the same subject group into one series here.`);
     }
     if (ev.allDay) noteParts.push("All-day calendar event — time defaulted to 09:00; adjust as needed.");
+    const draft = createMeeting({
+      subject: ev.summary.slice(0, 120),
+      meetingAt: ev.start,
+      kind: "general",
+      people,
+      duration: durationMinutes,
+      notes: noteParts.join("\n\n"),
+    });
+    // The calendar's own stable identity — additive, schema-compatible, and
+    // the basis for re-import merge: the same event re-exported later must
+    // update this meeting, not duplicate it.
+    if (ev.uid) draft.icsUid = ev.uid;
     return {
-      draft: createMeeting({
-        subject: ev.summary.slice(0, 120),
-        meetingAt: ev.start,
-        kind: "general",
-        people,
-        duration: durationMinutes,
-        notes: noteParts.join("\n\n"),
-      }),
+      draft,
+      uid: ev.uid ?? "",
       recurring: !!ev.recurrence,
       allDay: ev.allDay,
     };

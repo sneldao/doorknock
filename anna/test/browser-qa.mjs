@@ -781,6 +781,189 @@ try {
     assert.equal(dump.searchCalls.length, 0, "the manual workspace made no search calls");
   });
 
+  await ok("ics re-import: unchanged defaults out, changed updates in place, user content never overwritten", async () => {
+    await post("/__reset");
+    await cli("open", "about:blank");
+    await cli("open", BASE);
+    await sleep(1600);
+    const ics1 = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT",
+      "UID:meridian-sync-1@calendar",
+      "DTSTART:20270105T140000Z", "DTEND:20270105T150000Z",
+      "SUMMARY:Meridian sync", "LOCATION:Room 4",
+      "END:VEVENT", "END:VCALENDAR",
+    ].join("\n");
+    const openAndPaste = async (icsText) => {
+      await ev('[...document.querySelectorAll("#workspace button")].find(b=>b.textContent.trim()==="Import calendar")?.click()');
+      await sleep(400);
+      // JSON.stringify runs here in node, so the pasted text arrives exactly
+      await ev(`(()=>{const t=document.querySelector('[aria-label="Paste .ics content"]');t.value=${JSON.stringify(icsText)};return true})()`);
+      await wsClickText('#workspace dialog[open] button', 'Review .ics import');
+      await sleep(600);
+    };
+    await openAndPaste(ics1);
+    let reviewText = await ev('document.querySelector("#workspace .dk-import-review")?.textContent ?? ""');
+    assert.match(reviewText, /Meridian sync/, `first import row: ${reviewText.slice(0, 160)}`);
+    assert.ok(!reviewText.includes("already imported"), "first import is new");
+    await wsClickText('#workspace .dk-import-review button', 'Save 1 meeting');
+    await sleep(700);
+    // user writes content into the record — the sacrosanct bits
+    await ev(`[...document.querySelectorAll('#workspace .dk-card')].find(c=>c.textContent.includes('Meridian sync'))?.querySelector('.dk-card-main')?.click()`);
+    await sleep(400);
+    await wsTab("Meeting");
+    await ev(`(()=>{const t=document.querySelectorAll('#workspace .dk-pane textarea');t[1].value='User-written decision: scope is fixed';t[1].dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+    await wsClickText('#workspace .dk-save button', 'Save meeting');
+    for (let i = 0; i < 40; i += 1) { if ((await ev('document.querySelector("#workspace .dk-save-state")?.textContent||""')).includes('Saved')) break; await sleep(200); }
+    await wsClickText('#workspace .dk-ed-head button', '← Desk');
+    await sleep(400);
+    // second import — SAME content: unchanged, excluded by default
+    await openAndPaste(ics1);
+    reviewText = await ev('document.querySelector("#workspace .dk-import-review")?.textContent ?? ""');
+    assert.match(reviewText, /already imported — unchanged/, `unchanged chip: ${reviewText.slice(0, 200)}`);
+    const saveLabel0 = await ev('[...document.querySelectorAll("#workspace .dk-import-review button")].map(b=>b.textContent).join("|")');
+    assert.match(saveLabel0, /Save 0 meetings/, `unchanged excluded by default: ${saveLabel0.slice(0, 100)}`);
+    await wsClickText('#workspace .dk-import-review button', 'Cancel import');
+    await sleep(300);
+    // third import — CHANGED time: offered as update
+    const ics2 = ics1.replaceAll("20270105T140000Z", "20270106T150000Z").replaceAll("20270105T150000Z", "20270106T160000Z");
+    await openAndPaste(ics2);
+    reviewText = await ev('document.querySelector("#workspace .dk-import-review")?.textContent ?? ""');
+    assert.match(reviewText, /re-import — updates time/, `update chip: ${reviewText.slice(0, 200)}`);
+    await wsClickText('#workspace .dk-import-review button', 'Save 1 meeting');
+    await sleep(700);
+    // verify: still ONE meeting, time updated, user decision intact
+    const dump = await post("/__dump");
+    const meridians = Object.values(dump.kv).filter((v) => typeof v === "object" && v?.subject === "Meridian sync");
+    assert.equal(meridians.length, 1, `no duplicate: ${meridians.length}`);
+    assert.match(meridians[0].meetingAt, /2027-01-06/, `time updated in place: ${meridians[0].meetingAt}`);
+    assert.match(meridians[0].decisions, /scope is fixed/, "user decisions survived the re-import");
+    assert.equal(meridians[0].icsUid, "meridian-sync-1@calendar", "uid threads through");
+  });
+
+  await ok("research brief weaves your series history — deterministic, labelled, never model-generated", async () => {
+    await post("/__reset");
+    // seed a two-meeting series on the research subject: one past with open
+    // work + decisions, one upcoming
+    const day = 86400000, now = Date.now();
+    const iso = (t) => new Date(t).toISOString();
+    await post("/__kv", { op: "set", key: "meetings/sh-past", value: {
+      v: 1, id: "sh-past", subject: "Meridian Bank", kind: "sales", people: "",
+      objective: "", duration: 30, meetingAt: iso(now - 10 * day),
+      agenda: [], evidence: [], notes: "",
+      questions: [{ text: "Is the Northwind partnership exclusive?", done: false }],
+      decisions: "Pilot covers settlement reconciliation only.",
+      actions: [
+        { text: "Send revised tier-2 pricing", owner: "Us", due: iso(now - 4 * day).slice(0, 10), done: false },
+        { text: "Share sandbox access", owner: "Meridian", due: iso(now + 2 * day).slice(0, 10), done: false },
+      ],
+      opening: "",
+    }});
+    await cli("open", "about:blank");
+    await cli("open", `${BASE}/?research=1`);
+    await sleep(1600);
+    await seed([{ text: PLAN }, { text: GOOD }]);
+    await waitScreen("screen-form");
+    await fillForm();
+    await submit();
+    await waitScreen("screen-brief", 80);
+    const doc = await ev('document.getElementById("brief-doc").textContent');
+    assert.match(doc, /Your history/, `history section present: ${doc.slice(0, 200)}`);
+    assert.match(doc, /not web research/, "labelled as own-record");
+    assert.match(doc, /Send revised tier-2 pricing/, "open action woven in");
+    assert.match(doc, /overdue/, "overdue state shown");
+    assert.match(doc, /Is the Northwind partnership exclusive/, "unanswered question woven in");
+    assert.match(doc, /settlement reconciliation only/, "last decisions woven in");
+    // determinism: the history section exists even though the model never saw it
+    const historyHtml = await ev('document.querySelector(".series-history")?.textContent ?? ""');
+    assert.match(historyHtml, /1 saved meeting|2 saved meetings|saved meeting/, `meta line: ${historyHtml.slice(0, 120)}`);
+  });
+
+  await ok("transcript extraction: confirm-first, provenance verified, fabricated item flagged and excluded, merge carries origin", async () => {
+    await post("/__reset");
+    await cli("open", "about:blank");
+    await cli("open", BASE);
+    await sleep(1600);
+    await ev(`[...document.querySelectorAll('#workspace .dk-tpl')].find(b=>b.textContent.toLowerCase().includes('partnership')).click()`);
+    await sleep(400);
+    await wsSet('#workspace .dk-pane input', 'Meridian');
+    await wsTab("Meeting");
+    const transcript = [
+      "Alice: We agree the pilot covers settlement reconciliation only.",
+      "Bob: I will send the revised terms by Friday.",
+      "Alice: What volume commitment do you need for tier-two pricing? That is still open.",
+    ].join("\\n");
+    // script the extraction: two honest items + one FABRICATED evidence quote
+    const extraction = JSON.stringify({
+      summary: "Pilot scope agreed; terms to be sent.",
+      decisions: [{ text: "Pilot covers settlement reconciliation only", status: "decided", evidence: "We agree the pilot covers settlement reconciliation only." }],
+      actions: [{ text: "Send the revised terms", owner: "Bob", due: null, evidence: "I will send the revised terms by Friday." }],
+      questions: [{ text: "What volume commitment is needed for tier-two pricing?", evidence: "What volume commitment do you need for tier-two pricing?" }],
+      keyPoints: [{ text: "Fabricated budget figure of $2M", evidence: "the two million dollar budget is approved" }],
+    });
+    await post("/__script", { responses: [{ text: extraction }] });
+    // paste the transcript
+    await ev(`(()=>{const t=[...document.querySelectorAll('#workspace textarea')].find(x=>(x.getAttribute('aria-label')||'').includes('Paste the meeting transcript'));if(!t)return 'no textarea';t.value=${JSON.stringify(transcript)};t.dispatchEvent(new Event('input',{bubbles:true}));return true})()`).then((r) => assert.equal(r, true, "transcript textarea present"));
+    await wsClickText('#workspace .dk-transcript button', 'Extract record');
+    await sleep(500);
+    // confirm-first: the estimate dialog must appear before any model call
+    const dlgText = await ev('document.querySelector("dialog[open]")?.textContent ?? ""');
+    assert.match(dlgText, /Extract this transcript/, `confirm dialog: ${dlgText.slice(0, 100)}`);
+    assert.match(dlgText, /CU/, "estimate present");
+    assert.equal((await post("/__dump")).llmCalls.length, 0, "no model call before confirm");
+    await ev(`[...document.querySelectorAll('dialog[open] button')].find(b=>/extract|start|confirm/i.test(b.textContent)&&!b.textContent.includes('Cancel'))?.click()`);
+    // hmm — the confirm button label: check what it is
+    await sleep(1200);
+    const reviewText = await ev('document.querySelector("#workspace .dk-x-review")?.textContent ?? ""');
+    assert.match(reviewText, /settlement reconciliation/, `decision in review: ${reviewText.slice(0, 200)}`);
+    assert.match(reviewText, /Send the revised terms/, "action in review");
+    assert.match(reviewText, /tier-two pricing/, "question in review");
+    // the hallucination detector: fabricated item flagged unverified
+    const unverified = await ev('[...document.querySelectorAll("#workspace .dk-x-item")].filter(i=>i.classList.contains("dk-x-unverified")).length');
+    assert.equal(unverified, 1, "exactly one unverified item");
+    const badges = await ev('[...document.querySelectorAll("#workspace .dk-x-badge")].map(b=>b.textContent).join("|")');
+    assert.match(badges, /unverified/, `badges: ${badges}`);
+    // unverified excluded by default: button counts 3 not 4
+    const acceptLabel = await ev('[...document.querySelectorAll("#workspace .dk-x-review button")].map(b=>b.textContent).join("|")');
+    assert.match(acceptLabel, /Add 3 items/, `accept count: ${acceptLabel.slice(0, 120)}`);
+    // merge
+    await wsClickText('#workspace .dk-x-review button', 'Add 3 items to the record');
+    await sleep(600);
+    const decisions = await ev('[...document.querySelectorAll("#workspace .dk-pane textarea")].map(t=>t.value).join("|")');
+    assert.match(decisions, /\[decided\] Pilot covers settlement reconciliation/, `decisions merged with status: ${decisions.slice(0, 200)}`);
+    const actionInputs = await ev('[...document.querySelectorAll("#workspace .dk-action-row input")].map(i=>i.value).join("|")');
+    assert.match(actionInputs, /Send the revised terms/, `action merged: ${actionInputs.slice(0, 160)}`);
+    assert.match(actionInputs, /Bob/, "owner carried");
+    const qText = await ev('[...document.querySelectorAll("#workspace .dk-q-check span")].map(n=>n.textContent).join("|")');
+    assert.match(qText, /volume commitment/, `question merged: ${qText.slice(0, 160)}`);
+    // save and verify provenance survives in storage
+    await wsClickText('#workspace .dk-save button', 'Save meeting');
+    for (let i = 0; i < 40; i += 1) { if ((await ev('document.querySelector("#workspace .dk-save-state")?.textContent||""')).includes('Saved')) break; await sleep(200); }
+    const dump = await post("/__dump");
+    const stored = Object.values(dump.kv).find((v) => typeof v === "object" && v?.subject === "Meridian");
+    assert.ok(stored, "meeting stored");
+    const storedAction = (stored.actions ?? []).find((a) => a.text.includes("revised terms"));
+    assert.equal(storedAction?.origin?.kind, "transcript", "provenance kind survives");
+    assert.equal(storedAction?.origin?.verified, true, "provenance verified flag survives");
+    assert.match(storedAction?.origin?.quote ?? "", /I will send the revised terms/, "evidence quote survives");
+    // fabricated key point must NOT be in notes
+    assert.ok(!stored.notes.includes("2M"), `fabricated item excluded: ${stored.notes.slice(0, 120)}`);
+    assert.equal(dump.llmCalls.length, 1, "exactly one extraction call — no searches, no retries");
+    assert.equal(dump.searchCalls.length, 0, "extraction never searches");
+    // provenance stays visible in the editor after merge — reload and reopen
+    await cli("reload");
+    await sleep(1600);
+    await ev(`[...document.querySelectorAll('#workspace .dk-card-main')].find(b=>b.textContent.includes('Meridian'))?.click()`);
+    await sleep(400);
+    await wsTab("Meeting");
+    const chips = await ev('[...document.querySelectorAll("#workspace .dk-prov-chip")].map(c=>c.textContent).join("|")');
+    assert.match(chips, /from transcript/, `provenance chips visible: ${chips}`);
+    // the evidence quote is expandable
+    await ev('document.querySelector("#workspace .dk-prov summary")?.click()');
+    await sleep(250);
+    const quoteText = await ev('document.querySelector("#workspace .dk-prov[open] .dk-quote")?.textContent ?? ""');
+    assert.match(quoteText, /revised terms|volume commitment/, `evidence quote expands: ${quoteText.slice(0, 80)}`);
+  });
+
   await ok("workspace: save failure keeps the draft; retry saves", async () => {
     await post("/__reset");
     await cli("open", "about:blank");

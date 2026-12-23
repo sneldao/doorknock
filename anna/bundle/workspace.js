@@ -17,6 +17,7 @@ import {
 import { deskIllustration, playbookIcon, magnifierIcon } from "./desk-art.js";
 import { groupSeries, seriesDigest, carryoverPreview, nextMeetingSelective, seriesCarryoverPool, nextInSeries, askSeries, seriesKey } from "./series.js";
 import { parseIcs, icsToMeetings, exportIcs, parseInviteText } from "./ics.js";
+import { parseTranscript, renderSegments, chunkSegments, verifyExtraction, mergeExtractions, unverifiedCount, extractionToCandidates } from "./transcript.js";
 
 const TABS = [
   ["prepare", "Prepare"],
@@ -124,7 +125,7 @@ function exampleMeeting() {
  * onResearch({subject,meetingAt,kind}) fires ONLY on a deliberate button press.
  * Returns {prefill, importBrief, current, destroy}.
  */
-export function mountWorkspace(root, { store, storageLabel = "local storage", onResearch, onLiving } = {}) {
+export function mountWorkspace(root, { store, storageLabel = "local storage", onResearch, onLiving, extractor = null } = {}) {
   let alive = true;
   let view = "desk"; // 'desk' | 'editor'
   let tab = "prepare";
@@ -135,6 +136,11 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
   let deskFilter = "all"; // all | upcoming | undated | earlier | followups
   let deskMode = "series"; // series | date — series is the relationship view
   let importState = null; // {drafts: [{draft, recurring, allDay, include, seriesMatch}], errors: []} while reviewing
+  // Transcript extraction flow — UI-local state, never part of the record
+  // until the user accepts items in the review. `extraction` holds the
+  // verified, merged result; `include` is the set of accepted item keys.
+  let transcriptState = null; // {raw, parsed, running, extraction, error, include:Map, note}
+
   const seriesAnswers = {}; // seriesKey -> latest series-ask reply (survives re-render)
   const seriesOpen = new Set(); // seriesKeys whose digest panel is expanded — render() must not collapse the answer the user just asked for
   let deskStatus = "";
@@ -464,11 +470,16 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
 
   function research() {
     if (!onResearch) return;
-    // deliberate action only; never send notes, evidence, people or drafts
+    // The transition carries only what the research form exists to review:
+    // subject, time, kind — and attendee names, because attendee research is
+    // the feature and the user reviews/edits the prefilled form before
+    // anything billable happens. Notes, evidence, agenda and decisions NEVER
+    // cross — freeform private content has no place in a search query.
     onResearch({
       subject: doc?.subject?.trim() ?? "",
       meetingAt: doc?.meetingAt ?? "",
       kind: doc?.kind ?? "general",
+      people: doc?.people?.trim() ?? "",
     });
   }
 
@@ -563,7 +574,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
     const now = new Date();
     const folio = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-    const empty = !deskLoading && !meetings.length && !deskError;
+    const empty = !deskLoading && !meetings.length && !deskError && !importState;
     const kids = [
       el(
         "header",
@@ -578,6 +589,10 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
             { class: "dk-desk-actions" },
             btn("+ New meeting", () => newMeeting(), "dk-btn dk-primary"),
             btn("Try an example", () => void openMeeting(exampleMeeting(), { fresh: true }), "dk-btn dk-quiet"),
+            // Import belongs in first-run reach — a new user's most natural
+            // first act is bringing their calendar in, and the populated-desk
+            // tools don't exist yet when the desk is empty.
+            empty ? btn("Import calendar", () => importDialog(), "dk-btn dk-quiet") : null,
             onLiving ? btn("Living brief ↗", launchLiving, "dk-btn dk-quiet dk-underline") : null,
           ),
         ),
@@ -617,7 +632,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       );
     }
 
-    if (meetings.length) {
+    if (meetings.length || importState) {
       const repaint = () => {
         const list = wrap.querySelector(".dk-desk-list");
         if (list) list.replaceWith(currentDeskList());
@@ -893,6 +908,11 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
           ),
           d.recurring ? el("span", { class: "dk-series-chip", text: "recurring" }) : null,
           d.seriesMatch ? el("span", { class: "dk-series-chip dk-chip-join", text: `joins series: ${d.seriesMatch}` }) : null,
+          d.existingMatch
+            ? d.changes.length
+              ? el("span", { class: "dk-series-chip dk-chip-join", text: `re-import — updates ${d.changes.join(" + ")}` })
+              : el("span", { class: "dk-series-chip", text: "already imported — unchanged" })
+            : null,
         ),
       ),
     );
@@ -921,27 +941,50 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
   async function saveImport() {
     const s = importState;
     if (!s) return;
-    const chosen = s.drafts.filter((d) => d.include).map((d) => d.draft);
+    const chosen = s.drafts.filter((d) => d.include);
     if (!chosen.length) return;
     let saved = 0;
+    let updated = 0;
     const failures = [];
-    for (const draft of chosen) {
+    for (const item of chosen) {
       try {
         await initialList.catch(() => {});
-        await store.save(draft);
-        const idx = meetings.findIndex((m) => m.id === draft.id);
-        if (idx >= 0) meetings[idx] = draft;
-        else meetings.push(draft);
-        saved += 1;
+        if (item.existingMatch) {
+          // Update in place: scheduling fields are calendar-owned and move
+          // with the re-import; notes, evidence, decisions, actions and
+          // anything the user wrote are never touched.
+          const target = item.existingMatch;
+          const merged = {
+            ...target,
+            meetingAt: item.draft.meetingAt,
+            people: item.draft.people,
+            duration: item.draft.duration,
+          };
+          await store.save(merged);
+          const idx = meetings.findIndex((m) => m.id === target.id);
+          if (idx >= 0) meetings[idx] = merged;
+          updated += 1;
+        } else {
+          await store.save(item.draft);
+          const idx = meetings.findIndex((m) => m.id === item.draft.id);
+          if (idx >= 0) meetings[idx] = item.draft;
+          else meetings.push(item.draft);
+          saved += 1;
+        }
       } catch {
-        failures.push(draft.subject || "Untitled");
+        failures.push(item.draft.subject || "Untitled");
       }
     }
     importState = null;
     deskStatus = failures.length
-      ? `Imported ${saved}; ${failures.length} failed to save (${failures.join(", ")}) — try again.`
+      ? `Imported ${saved}, updated ${updated}; ${failures.length} failed to save (${failures.join(", ")}) — try again.`
       : "";
-    if (!failures.length) announce(`Imported ${saved} meeting${saved === 1 ? "" : "s"}.`);
+    if (!failures.length) {
+      const bits = [];
+      if (saved) bits.push(`imported ${saved}`);
+      if (updated) bits.push(`updated ${updated} in place`);
+      announce(bits.length ? `${bits.join(", ")} — calendar re-imports update rather than duplicate.` : "Nothing new to import.");
+    }
     render();
   }
 
@@ -961,6 +1004,7 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
       }
       const existing = new Set(meetings.map((m) => seriesKey(m.subject)).filter(Boolean));
       const seen = new Set();
+      const byUid = new Map(meetings.filter((m) => m.icsUid).map((m) => [m.icsUid, m]));
       const drafts = icsToMeetings(events).map((d) => {
         const key = seriesKey(d.draft.subject);
         let seriesMatch = null;
@@ -970,7 +1014,23 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
           seriesMatch = "another imported meeting";
         }
         if (key) seen.add(key);
-        return { ...d, include: true, seriesMatch };
+        // Re-import merge: the calendar's own UID says this event is already
+        // here. Detect what actually changed; unchanged events default out.
+        let existingMatch = null;
+        let changes = [];
+        if (d.uid && byUid.has(d.uid)) {
+          existingMatch = byUid.get(d.uid);
+          if (existingMatch.meetingAt !== d.draft.meetingAt) changes.push("time");
+          if ((existingMatch.people ?? "") !== (d.draft.people ?? "")) changes.push("people");
+          if ((existingMatch.duration ?? 30) !== d.draft.duration) changes.push("duration");
+        }
+        return {
+          ...d,
+          include: !existingMatch || changes.length > 0, // unchanged re-imports default out — nothing to do
+          seriesMatch,
+          existingMatch,
+          changes,
+        };
       });
       dialog.close();
       importState = { drafts, errors };
@@ -1566,6 +1626,11 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
                 onchange: (e) => edit((d) => (d.questions[i].done = e.target.checked)),
               }),
               el("span", { class: q.done ? "dk-done" : "", text: q.text || "(empty question)" }),
+              q.origin?.kind === "transcript"
+                ? el("details", { class: "dk-prov" },
+                    el("summary", { class: `dk-prov-chip${q.origin.verified ? "" : " dk-prov-bad"}`, text: q.origin.verified ? "from transcript" : "unverified extraction" }),
+                    el("blockquote", { class: "dk-quote", text: q.origin.quote }))
+                : null,
             ),
           ),
         ),
@@ -1615,9 +1680,264 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
           el("input", { class: "dk-input dk-owner", value: a.owner, placeholder: "Owner", "aria-label": `Owner for action ${i + 1}`, oninput: (e) => { a.owner = e.target.value; markDirty(); } }),
           el("input", { class: "dk-input dk-due", type: "date", value: a.due, "aria-label": `Due date for action ${i + 1}`, oninput: (e) => { a.due = e.target.value; markDirty(); } }),
           btn("×", () => edit((d) => d.actions.splice(i, 1)), "dk-btn dk-icon", { "aria-label": `Remove action ${i + 1}` }),
+          a.origin?.kind === "transcript"
+            ? el("details", { class: "dk-prov dk-prov-action" },
+                el("summary", { class: `dk-prov-chip${a.origin.verified ? "" : " dk-prov-bad"}`, text: a.origin.verified ? "from transcript" : "unverified extraction" }),
+                el("blockquote", { class: "dk-quote", text: a.origin.quote }))
+            : null,
         ),
       ),
+      transcriptSection(),
     );
+  }
+
+  // ---------- Transcript extraction ----------
+
+  /** The transcript import flow: paste → confirm-first extraction (the
+   *  billing gate lives in the injected extractor, never here) → review with
+   *  mechanical provenance → merge selected items into the record. The
+   *  transcript itself is not stored — only accepted items, each carrying
+   *  its evidence quote. */
+  function transcriptSection() {
+    const kids = [
+      el("h2", { text: "Transcript" }),
+    ];
+    if (!extractor) {
+      kids.push(el("p", { class: "dk-note", text: "Transcript extraction needs a host model and is available in the Anna app. You can still paste notes above by hand." }));
+      return el("section", { class: "dk-transcript" }, ...kids);
+    }
+    const st = transcriptState;
+    if (!st || st.step === "paste") {
+      const area = el("textarea", {
+        class: "dk-input dk-area",
+        rows: 6,
+        placeholder: "Paste the meeting transcript — speaker labels and timestamps are picked up automatically (Zoom, Meet, Otter, Granola exports all work)",
+        "aria-label": "Paste the meeting transcript",
+        value: st?.raw ?? "",
+        oninput: (e) => {
+          const raw = e.target.value;
+          transcriptState = { ...(transcriptState ?? {}), step: "paste", raw };
+          stats.textContent = statsLine(raw);
+        },
+      });
+      const stats = el("p", { class: "dk-note", text: statsLine(st?.raw ?? "") });
+      const extractBtn = btn("Extract record", () => void runExtraction(area.value), "dk-btn dk-primary");
+      kids.push(
+        el("p", { class: "dk-note", text: "Extraction uses the host model with an upfront estimate you confirm first. Every extracted item must quote the transcript verbatim — anything whose quote can't be found is flagged unverified, and nothing enters the record until you accept it in review." }),
+        area,
+        stats,
+        el("div", { class: "dk-row" }, extractBtn),
+      );
+      return el("section", { class: "dk-transcript" }, ...kids);
+    }
+    if (st.step === "running") {
+      kids.push(el("p", { class: "dk-note", role: "status", text: st.note ?? "Extracting…" }));
+      return el("section", { class: "dk-transcript" }, ...kids);
+    }
+    if (st.step === "error") {
+      kids.push(
+        el("p", { class: "dk-error", role: "alert", text: st.error }),
+        el("div", { class: "dk-row" },
+          btn("Try again", () => void runExtraction(st.raw), "dk-btn"),
+          btn("Back to transcript", () => { transcriptState = { step: "paste", raw: st.raw }; render(); }, "dk-btn dk-quiet"),
+        ),
+      );
+      return el("section", { class: "dk-transcript" }, ...kids);
+    }
+    // step === "review"
+    kids.push(transcriptReview(st));
+    return el("section", { class: "dk-transcript" }, ...kids);
+  }
+
+  function statsLine(raw) {
+    if (!raw?.trim()) return "";
+    const t = parseTranscript(raw);
+    const chunks = chunkSegments(t.segments);
+    const bits = [`${t.wordCount.toLocaleString()} words`];
+    if (t.format === "labeled") bits.push("speaker labels detected");
+    if (chunks.length > 1) bits.push(`extracted in ${chunks.length} parts`);
+    return bits.join(" · ");
+  }
+
+  async function runExtraction(raw) {
+    if (!raw?.trim()) {
+      announce("Paste a transcript first.", true);
+      return;
+    }
+    const parsed = parseTranscript(raw);
+    if (!parsed.segments.length) {
+      announce("That transcript is empty.", true);
+      return;
+    }
+    const chunkList = chunkSegments(parsed.segments);
+    transcriptState = { step: "running", raw, note: "Preparing extraction…" };
+    render();
+    try {
+      // The billing gate: one explicit confirm per user intent, upfront
+      // estimate included. Cancel returns to the paste step — nothing ran.
+      const confirmed = await extractor.confirmExtraction({ words: parsed.wordCount, chunks: chunkList.length });
+      if (!confirmed) {
+        transcriptState = { step: "paste", raw };
+        render();
+        return;
+      }
+      const chunks = chunkList;
+      const parts = [];
+      for (let i = 0; i < chunks.length; i += 1) {
+        transcriptState.note = chunks.length > 1 ? `Extracting part ${i + 1} of ${chunks.length}…` : "Extracting…";
+        render();
+        const part = await extractor.extract(renderSegments(chunks[i]), { part: i + 1, parts: chunks.length });
+        parts.push(part);
+      }
+      const merged = mergeExtractions(parts);
+      const verified = verifyExtraction(merged, raw);
+      const candidates = extractionToCandidates(verified);
+      transcriptState = {
+        step: "review",
+        raw,
+        extraction: verified,
+        candidates,
+        include: new Map(), // key -> false when the user unchecks; default include
+      };
+      render();
+    } catch (e) {
+      if (e?.code === "cancelled" || /cancelled/i.test(e?.message ?? "")) {
+        transcriptState = { step: "paste", raw };
+      } else {
+        transcriptState = { step: "error", raw, error: `Extraction failed: ${e?.message ?? e}` };
+      }
+      render();
+    }
+  }
+
+  /** The review screen. Sections with checkboxes (default include), status
+   *  badges, verified/unverified chips, expandable evidence quotes. */
+  function transcriptReview(st) {
+    const { candidates, extraction } = st;
+    const bad = unverifiedCount(extraction);
+    const kids = [];
+    if (extraction.summary) kids.push(el("p", { class: "dk-note", text: extraction.summary }));
+    kids.push(
+      el("p", {
+        class: bad ? "dk-warn" : "dk-note",
+        text: bad
+          ? `${bad} item${bad === 1 ? "" : "s"} could not be found verbatim in the transcript — shown as unverified, excluded by default.`
+          : "Every item's evidence was found verbatim in the transcript.",
+      }),
+    );
+
+    const groups = [];
+    if (candidates.decisions.length) groups.push(["Decisions", candidates.decisions, "decisions"]);
+    if (candidates.actions.length) groups.push(["Actions", candidates.actions, "actions"]);
+    if (candidates.questions.length) groups.push(["Open questions", candidates.questions, "questions"]);
+    if (candidates.keyPoints.length) groups.push(["Key points", candidates.keyPoints, "keyPoints"]);
+    if (!groups.length) {
+      kids.push(el("p", { class: "dk-note", text: "Nothing extractable was found — the transcript may be too short or too unstructured." }));
+    }
+
+    for (const [title, items, gk] of groups) {
+      kids.push(el("h3", { class: "dk-subhead", text: `${title} (${items.length})` }));
+      items.forEach((it, idx) => {
+        const key = `${gk}:${idx}`;
+        const verified = it.origin.verified;
+        // explicit user choice always wins; untouched items default to
+        // included iff verified — unverified starts excluded, never hidden.
+        const included = st.include.has(key) ? st.include.get(key) : verified;
+        const box = el("input", {
+          type: "checkbox",
+          checked: included,
+          "aria-label": `Include ${title.slice(0, -1)}: ${it.text.slice(0, 60)}`,
+          onchange: (e) => { st.include.set(key, e.target.checked); refreshTranscriptCount(); },
+        });
+        const bits = [it.text];
+        if (gk === "decisions") bits.push(it.status === "proposed" ? "proposed" : "decided");
+        if (gk === "actions" && (it.owner || it.due)) {
+          const meta = [];
+          if (it.owner) meta.push(`owner: ${it.owner}`);
+          if (it.due) meta.push(`due: ${it.due}`);
+          bits.push(meta.join(" · "));
+        }
+        const quote = el("details", { class: "dk-ev-quote" },
+          el("summary", { text: "evidence" }),
+          el("blockquote", { class: "dk-quote", text: it.origin.quote }));
+        kids.push(
+          el("div", { class: `dk-x-item${verified ? "" : " dk-x-unverified"}` },
+            el("label", { class: "dk-x-row" },
+              box,
+              el("span", { class: "dk-x-text", text: bits.join(" — ") }),
+              el("span", {
+                class: `dk-x-badge${verified ? " dk-x-ok" : " dk-x-bad"}`,
+                text: verified ? "in transcript" : "unverified",
+                title: verified ? "The evidence quote appears verbatim in the transcript" : "The evidence quote does NOT appear in the transcript — the model may have invented or paraphrased this item",
+              }),
+            ),
+            quote,
+          ),
+        );
+      });
+    }
+
+    const accept = btn("Add 0 items to the record", () => mergeExtractionIntoRecord(st), "dk-btn dk-primary");
+    const countSelected = () => {
+      let n = 0;
+      for (const [, items, gk] of groups) {
+        items.forEach((it, idx) => {
+          const key = `${gk}:${idx}`;
+          if (st.include.has(key) ? st.include.get(key) : it.origin.verified) n += 1;
+        });
+      }
+      return n;
+    };
+    const refreshTranscriptCount = () => {
+      accept.textContent = `Add ${countSelected()} item${countSelected() === 1 ? "" : "s"} to the record`;
+    };
+    refreshTranscriptCount();
+    kids.push(
+      el("div", { class: "dk-row" },
+        accept,
+        btn("Discard extraction", () => { transcriptState = { step: "paste", raw: st.raw }; render(); }, "dk-btn dk-quiet"),
+      ),
+    );
+    return el("div", { class: "dk-x-review" }, ...kids);
+  }
+
+  /** The merge: accepted items enter the record with provenance. Decisions
+   *  append as status-prefixed lines to the decisions text; key points append
+   *  to notes; actions and questions join their lists. Nothing already
+   *  present (same normalized text) is duplicated. */
+  function mergeExtractionIntoRecord(st) {
+    const { candidates } = st;
+    const chosen = (items, gk) =>
+      items.filter((it, idx) => {
+        const key = `${gk}:${idx}`;
+        return st.include.has(key) ? st.include.get(key) : it.origin.verified;
+      });
+    edit((d) => {
+      const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+      const newDecisions = chosen(candidates.decisions, "decisions");
+      if (newDecisions.length) {
+        const lines = newDecisions.map((x) => `- [${x.status}] ${x.text}`);
+        d.decisions = d.decisions.trim() ? `${d.decisions.trim()}\n${lines.join("\n")}` : lines.join("\n");
+      }
+      const newPoints = chosen(candidates.keyPoints, "keyPoints");
+      if (newPoints.length) {
+        const lines = newPoints.map((x) => `- ${x.text}`);
+        const header = "Key points from the transcript:";
+        d.notes = d.notes.trim() ? `${d.notes.trim()}\n\n${header}\n${lines.join("\n")}` : `${header}\n${lines.join("\n")}`;
+      }
+      const haveAction = new Set((d.actions ?? []).map((a) => norm(a.text)));
+      for (const a of chosen(candidates.actions, "actions")) {
+        if (haveAction.has(norm(a.text))) continue;
+        d.actions.push({ text: a.text, owner: a.owner ?? "", due: a.due ?? "", done: false, origin: a.origin });
+      }
+      const haveQ = new Set((d.questions ?? []).map((q) => norm(q.text)));
+      for (const q of chosen(candidates.questions, "questions")) {
+        if (haveQ.has(norm(q.text))) continue;
+        d.questions.push({ text: q.text, done: false, origin: q.origin });
+      }
+    });
+    announce("Extraction merged into the record — review the items below before saving.");
+    transcriptState = null;
   }
 
   // ---------- Brief ----------
@@ -1821,6 +2141,19 @@ export function mountWorkspace(root, { store, storageLabel = "local storage", on
     /** The doc being edited, or null — for "Use in meeting" decisions. */
     current() {
       return doc;
+    },
+    /** Series rollup for a research subject, computed fresh over the
+     *  in-memory meetings — the brief's "your history" section. Returns
+     *  null when the subject has no series content worth showing. */
+    seriesHistory(subject) {
+      const key = seriesKey(subject);
+      if (!key) return null;
+      const ms = meetings.filter((m) => seriesKey(m.subject) === key);
+      if (!ms.length) return null;
+      const digest = seriesDigest(ms);
+      const hasContent = digest.openActions.length || digest.openQuestions.length || digest.decisionLog.length || digest.counts.held;
+      if (!hasContent) return null;
+      return { meetings: ms, digest };
     },
     /** Commit a living-brief snapshot to the SAME editor draft (not saved). */
     applyLiving(snapshot) {

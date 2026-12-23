@@ -17,6 +17,7 @@ import { consistencyScrub } from "./gate.js";
 import { mountWorkspace } from "./workspace.js";
 import { annaMeetingStore } from "./meeting-store.js";
 import { estimateResearch, estimatePricing } from "./research-cost.js";
+import { buildExtractionPrompt, parseExtraction, estimateTokens } from "./transcript.js";
 
 const SDK_URL = "/static/anna-apps/_sdk/latest/index.js";
 // Localhost test hook: the fake host sets __DOORKNOCK_BOOT_WATCHDOG_MS via
@@ -47,6 +48,7 @@ const els = {
   when: $("in-when"),
   kind: $("in-kind"),
   notes: $("in-notes"),
+  people: $("in-people"),
   lastBriefCard: $("last-brief-card"),
   lastBriefLine: $("last-brief-line"),
   btnLastBrief: $("btn-last-brief"),
@@ -176,9 +178,10 @@ async function boot() {
   workspace = mountWorkspace(els.workspaceEl, {
     store: annaMeetingStore(anna),
     storageLabel: "your Anna app storage",
+    extractor: makeExtractor(),
     onResearch(req) {
       // deliberate transition only — subject/time/type, never notes/evidence
-      prefillRequest({ subject: req.subject, kind: req.kind, meetingAt: req.meetingAt, notes: "" });
+      prefillRequest({ subject: req.subject, kind: req.kind, meetingAt: req.meetingAt, notes: "", people: req.people ?? "" });
       if (!req.meetingAt) els.when.value = "";
       showResearchPane();
       showScreen("form");
@@ -334,6 +337,7 @@ function prefillRequest(req) {
   els.subject.value = req.subject ?? "";
   els.kind.value = MEETING_KINDS.includes(req.kind) ? req.kind : "general";
   els.notes.value = req.notes ?? "";
+  els.people.value = req.people ?? "";
   if (typeof req.meetingAt === "string" && req.meetingAt) {
     // datetime-local accepts "YYYY-MM-DDTHH:mm"; other strings stay as notes
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(req.meetingAt)) {
@@ -368,6 +372,7 @@ function wireForm() {
       meetingAt: els.when.value || "unscheduled",
       kind: els.kind.value,
       notes: els.notes.value.trim(),
+      people: els.people.value.trim(),
     };
     if (req.subject.length < 2) {
       showFormError("Tell Doorknock who you're meeting — a company name or a public-role person.");
@@ -498,6 +503,123 @@ async function offerImport() {
   cancel.focus();
 }
 
+// ── transcript extraction — the same confirm-first billing discipline ────
+
+/** Extraction session: confirm exactly once per user intent, then the
+ *  workspace drives one call per chunk. `extract` refuses to run without
+ *  a live confirmed session — the billing gate cannot be bypassed by a
+ *  rendering bug or a careless future edit. */
+function makeExtractor() {
+  let session = null; // {chunksLeft}
+  return {
+    /** Upfront estimate dialog for one extraction run. Resolves true only
+     *  on explicit confirm — cancel/Escape starts nothing. */
+    async confirmExtraction({ words, chunks }) {
+      if (confirming) return false;
+      confirming = true;
+      try {
+        const ok = await showExtractionConfirm({ words, chunks });
+        if (ok) session = { chunksLeft: chunks };
+        return ok;
+      } finally {
+        confirming = false;
+      }
+    },
+    async extract(chunkText, meta) {
+      if (!session) {
+        const e = new Error("extraction has not been confirmed — refusing to make a billable call");
+        e.code = "unconfirmed";
+        throw e;
+      }
+      session.chunksLeft -= 1;
+      if (session.chunksLeft <= 0) session = null;
+      const reply = unwrap(
+        await anna.llm.complete({
+          messages: [{ role: "user", content: { type: "text", text: buildExtractionPrompt(chunkText, meta) } }],
+          maxTokens: 4096,
+          thinking: false,
+        }),
+      );
+      if (reply?.stopReason === "maxTokens") {
+        throw new Error("the extraction hit the token cap — the transcript chunk was too dense to structure");
+      }
+      const text = reply?.content?.text;
+      if (typeof text !== "string") throw new Error("empty model reply");
+      return parseExtraction(text);
+    },
+  };
+}
+
+/** The extraction confirm dialog reuses the research dialog's DOM — title,
+ *  summary, estimate rows, note — since only one billable flow can be open
+ *  at a time (the `confirming` guard). The estimate is honest arithmetic:
+ *  chunk-count × per-chunk tokens at catalog pricing, no invented figures. */
+function showExtractionConfirm({ words, chunks }) {
+  return new Promise((resolve) => {
+    els.rcTitle.textContent = "Extract this transcript?";
+    els.btnResearchConfirm.textContent = "Extract";
+    els.rcSummary.textContent = `${words.toLocaleString()} words · ${chunks} extraction part${chunks === 1 ? "" : "s"} · no searches — the transcript is the only input`;
+    els.rcEstimate.replaceChildren();
+    els.rcNote.textContent = "Reading model prices…";
+    const row = (k, v) => {
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.textContent = v;
+      els.rcEstimate.append(dt, dd);
+    };
+    els.btnResearchConfirm.hidden = true;
+    els.btnResearchConfirm.disabled = true;
+    let alive = true;
+    const done = (value) => {
+      alive = false;
+      try { els.researchConfirm.close(); } catch { /* already closed */ }
+      resolve(value);
+    };
+    els.btnResearchConfirm.onclick = () => done(true);
+    els.btnResearchCancel.onclick = () => done(false);
+    els.researchConfirm.oncancel = () => done(false);
+    els.researchConfirm.showModal();
+    els.btnResearchCancel.focus();
+    (async () => {
+      let pricing = null;
+      let basis = null;
+      try {
+        const catalog = unwrap(await withTimeout(
+          anna.llm.catalog({ serviceType: "text" }),
+          8000,
+          "reading model prices",
+        ));
+        const picked = estimatePricing(catalog);
+        if (picked) {
+          pricing = picked.pricing;
+          basis = picked.basis;
+        }
+      } catch { /* pricing stays unavailable */ }
+      if (!alive) return;
+      if (!pricing) {
+        els.rcNote.textContent =
+          "Cost estimate unavailable — the model catalog could not be read. Extraction can't start until pricing is readable. Nothing has been charged.";
+        return;
+      }
+      // High-usage scenario: every chunk ships its full text; output is
+      // bounded by the cap. Rounded up to tenths — never an underestimate.
+      const inTokens = chunks * estimateTokens("x ".repeat(4500));
+      const outTokens = chunks * 4096;
+      const cu = Math.ceil(((inTokens / 1e6) * pricing.inputCU + (outTokens / 1e6) * pricing.outputCU) * 10) / 10;
+      row("Managed searches", "0 — extraction reads only the transcript");
+      row("Model calls", `${chunks} extraction part${chunks === 1 ? "" : "s"}`);
+      row("Tokens (high-usage scenario)", `${inTokens.toLocaleString()} in / ${outTokens.toLocaleString()} out`);
+      row("Estimate", `≈ ${cu} CU`);
+      els.rcNote.textContent = (basis === "worst-case"
+        ? "Priced at the most expensive hosted model's rates — an upper bound. "
+        : "") + "Estimate, not a cap — Anna reports CU; how CU maps to Energy is unconfirmed.";
+      els.btnResearchConfirm.hidden = false;
+      els.btnResearchConfirm.disabled = false;
+    })();
+  });
+}
+
 // ── research billing confirmation — every billable path stops here ──────
 
 /** Show the estimate dialog. It opens immediately with the reviewed fields
@@ -508,9 +630,11 @@ async function offerImport() {
 function showResearchConfirm(req, resume) {
   return new Promise((resolve) => {
     els.rcTitle.textContent = resume ? "Resume this research?" : "Start research?";
+    els.btnResearchConfirm.textContent = resume ? "Resume research" : "Start research";
     // The request is disclosed verbatim — notes are never elided.
     els.rcSummary.textContent =
       `${req.subject} · ${req.meetingAt || "unscheduled"} · ${req.kind}` +
+      (req.people ? ` — with: ${req.people}` : "") +
       (req.notes ? ` — notes: “${req.notes}”` : "");
     els.rcEstimate.replaceChildren();
     els.rcNote.textContent = "Reading model prices…";
@@ -783,6 +907,54 @@ function renderBrief(raw) {
     tldr.append(note);
   }
   els.doc.append(tldr);
+
+  // Your history with this counterparty — deterministic rollup of your own
+  // meeting records, never model-generated, labelled as such. This is the
+  // half of preparation no web search can produce.
+  const history = workspace?.seriesHistory?.(request?.subject ?? "");
+  if (history) {
+    const { digest } = history;
+    const sec = el("section", "series-history");
+    sec.id = "series-history";
+    const held = digest.counts.held;
+    const lastDated = digest.decisionLog.length ? digest.decisionLog[digest.decisionLog.length - 1].meetingAt : null;
+    sec.append(el("span", "mono-label series-history-label", `Your history — from ${digest.counts.total} saved meeting${digest.counts.total === 1 ? "" : "s"}, not web research`));
+    const bits = [];
+    if (held) bits.push(`${held} held`);
+    if (digest.counts.upcoming) bits.push(`${digest.counts.upcoming} scheduled`);
+    if (lastDated) bits.push(`last decisions recorded ${String(lastDated).slice(0, 10)}`);
+    if (bits.length) sec.append(el("p", "series-history-meta", bits.join(" · ")));
+    if (digest.openActions.length) {
+      sec.append(el("span", "mono-label", "Still open going in"));
+      const ul = el("ul", "series-history-list");
+      for (const a of digest.openActions.slice(0, 5)) {
+        const meta = [];
+        if (a.owner) meta.push(a.owner);
+        if (a.due) meta.push(`due ${a.due}`);
+        if (a.overdueDays) meta.push(`${a.overdueDays}d overdue`);
+        else if (a.ageDays) meta.push(`${a.ageDays}d open`);
+        const li = el("li", a.overdueDays ? "series-overdue" : "", `${a.text}${meta.length ? ` — ${meta.join(" · ")}` : ""}`);
+        ul.append(li);
+      }
+      sec.append(ul);
+    }
+    if (digest.openQuestions.length) {
+      sec.append(el("span", "mono-label", "Unanswered from before"));
+      const ul = el("ul", "series-history-list");
+      for (const q of digest.openQuestions.slice(0, 4)) {
+        ul.append(el("li", "", `${q.text}${q.ageDays ? ` — open ${q.ageDays}d` : ""}`));
+      }
+      sec.append(ul);
+    }
+    if (digest.decisionLog.length) {
+      const last = digest.decisionLog[digest.decisionLog.length - 1];
+      sec.append(el("span", "mono-label", "Decided last time"));
+      sec.append(el("p", "series-history-decisions", last.decisions.length > 280 ? `${last.decisions.slice(0, 280)}…` : last.decisions));
+    }
+    els.doc.append(sec);
+    els.doc.append(el("hr", "doc-rule"));
+  }
+
   els.doc.append(el("h2", "", b.headline));
   els.doc.append(el("p", "", b.situation));
 

@@ -31,6 +31,40 @@ Anna apps cannot hold calendar OAuth grants, and Doorknock's design center is th
 
 The single-meeting workflow, the evidence checker, the 0-Energy manual path, storage layout (`meetings/` keys, Anna host-managed), and the confirm-first research pipeline are unchanged. Series features are pure computation over existing meeting records — they add no network traffic, no model calls, and no new storage.
 
+## v1.2 — the trust workflow
+
+v1.2 answers the deeper finding from competitive research (`docs/research/meeting-products-gap-analysis.md`): the mass user behavior adjacent to every meeting tool is paste-transcript-into-a-chatbot, and its failure mode is trust — extraction without provenance, invented owners, uncertainty smoothed over. v1.2 makes Doorknock the place where that workflow is done rigorously.
+
+### Transcript extraction with mechanical verification
+
+Paste a meeting transcript (Zoom, Meet, Otter, Granola exports — speaker labels and timestamps are picked up automatically) into the meeting record. Extraction is confirm-first with an upfront CU estimate, exactly like research. Every extracted item — decision, action, open question, key point — must carry a verbatim evidence quote from the transcript, and the app **mechanically checks each quote against the transcript text**. Items whose evidence cannot be found verbatim are shown as unverified and excluded by default — never silently dropped, never presented as sourced. The review screen shows everything before anything enters the record; accepted items merge with their provenance attached, visible in the editor forever after (expandable "from transcript" evidence). Long transcripts extract in overlapping chunks automatically. Extraction makes no searches — the transcript is the only input.
+
+Epistemic status is conservative by construction: only explicit agreement extracts as "decided" — suggestions and tentative directions are "proposed", and missing or garbled status degrades toward the weaker claim, never the stronger.
+
+### Series-aware briefs
+
+A research brief on a counterparty you have met before now leads with **your own history** — a deterministic rollup (never model-generated, labelled "not web research"): meetings held and scheduled, open actions with ages and overdue states, unanswered questions, and what was decided last time. This is the half of preparation no web search can produce, and it costs nothing — pure computation over your own records.
+
+### Living calendar interop
+
+Re-importing a calendar export no longer duplicates: events match by their calendar UID. Unchanged events are shown as already-imported and excluded by default; changed events are offered as updates that merge **scheduling fields only** — time, people, duration — while your notes, evidence, decisions and actions are never touched. The calendar connection stays alive instead of being a one-shot import.
+
+### Attendee-aware research
+
+The research form accepts who else is in the room. Query planning covers named attendees within the existing search budget, the confirm dialog discloses them verbatim before anything runs, and the drafting prompt connects research to the people present — without inventing roles or facts beyond the sources. Launching research from a meeting prefills attendees for your review; notes, evidence, agenda and decisions still never cross into a research request.
+
+## Review checklist additions (v1.2)
+
+20. Paste the sample transcript into a meeting; confirm the estimate dialog appears before any model call and discloses the cost in CU.
+21. Confirm extraction; check every item shows "in transcript" and the evidence quote expands to verbatim transcript text.
+22. Confirm an item whose evidence was fabricated shows "unverified" and is excluded from the default selection. (The QA harness scripts exactly this case.)
+23. Merge; confirm decisions carry [decided]/[proposed] status, actions carry owners, and re-opening the meeting still shows the "from transcript" provenance chips.
+24. Run a research brief on a subject with saved meetings; confirm the brief leads with "Your history" — open items, overdue states, last decisions — labelled as not web research.
+25. Import the same .ics twice: the second time shows "already imported — unchanged" and defaults to saving nothing. Change the event time in the .ics and re-import: the row offers an update, and saving it updates the existing meeting in place without touching your decisions.
+26. Research with attendee names: confirm the confirm dialog discloses them, and check at least one search query targets the attendees (visible in the run feed).
+
+---
+
 ## Review checklist additions (v1.1)
 
 11. Create two meetings on the same subject; confirm the desk groups them into one series with a timeline.

@@ -194,6 +194,72 @@ try {
   await fev('d=>{const dlg=d.querySelector("dialog[open]"); if(dlg) dlg.close(); return true}');
   await sleep(300);
 
+  // ── 10. v1.2 transcript extraction review — the trust workflow ──────
+  // open the past series meeting, go to Meeting tab, paste a transcript,
+  // script an extraction with one fabricated item, capture the review
+  await post("/__reset");
+  await seedMeeting("cap-series-past", {});
+  await seedMeeting("cap-series-next", {
+    meetingAt: iso(now + 5 * day),
+    questions: [], actions: [], decisions: "",
+    objective: "Close the pilot commercial frame",
+  });
+  await cli("open", BASE);
+  for (let i = 0; i < 40; i += 1) {
+    if (await fev('d=>!!d.querySelector(".dk-series")')) break;
+    await sleep(250);
+  }
+  await fev(`d=>{
+    const c=[...d.querySelectorAll(".dk-card-main")].find(x=>x.textContent.includes("Meridian"));
+    if(c){c.click();return "opened"} return "no-card"}`);
+  await sleep(500);
+  await fev(`d=>{
+    const t=[...d.querySelectorAll(".dk-tab")].find(x=>x.textContent.trim()==="Meeting");
+    if(t){t.click();return "tab"} return "no-tab"}`);
+  await sleep(400);
+  const transcriptText = [
+    "Ava Reyes: We agree the pilot covers settlement reconciliation only, not payouts.",
+    "Tom Okafor: I will send the revised tier-two pricing proposal by Friday.",
+    "Ava Reyes: What volume commitment do you need for tier-two pricing? That is still open.",
+    "Tom Okafor: Realistically we need a commitment conversation before end of quarter.",
+  ].join("\n");
+  const extractionJson = JSON.stringify({
+    summary: "Pilot scope agreed as settlement-only; tier-two pricing proposal due Friday; volume commitment still open.",
+    decisions: [
+      { text: "Pilot covers settlement reconciliation only, not payouts", status: "decided", evidence: "We agree the pilot covers settlement reconciliation only, not payouts." },
+    ],
+    actions: [
+      { text: "Send the revised tier-two pricing proposal", owner: "Tom Okafor", due: null, evidence: "I will send the revised tier-two pricing proposal by Friday." },
+    ],
+    questions: [
+      { text: "What volume commitment is needed for tier-two pricing?", evidence: "What volume commitment do you need for tier-two pricing?" },
+    ],
+    keyPoints: [
+      { text: "A two-million dollar annual commitment was approved", evidence: "the two million dollar annual commitment is approved" },
+    ],
+  });
+  await post("/__script", { responses: [{ text: extractionJson }] });
+  await fev(`d=>{
+    const t=[...d.querySelectorAll("textarea")].find(x=>(x.getAttribute("aria-label")||"").includes("Paste the meeting transcript"));
+    if(!t) return "no-textarea";
+    t.value=${JSON.stringify(transcriptText)};
+    t.dispatchEvent(new Event("input",{bubbles:true}));
+    return "pasted"}`);
+  await sleep(300);
+  await fev(`d=>{
+    const b=[...d.querySelectorAll(".dk-transcript button")].find(x=>x.textContent.trim()==="Extract record");
+    if(b){b.click();return "clicked"} return "no-btn"}`);
+  await sleep(700);
+  // confirm the estimate dialog
+  await fev(`d=>{
+    const b=[...d.querySelectorAll("dialog[open] button")].find(x=>x.textContent.trim()==="Extract");
+    if(b){b.click();return "confirmed"} return "no-confirm"}`);
+  for (let i = 0; i < 40; i += 1) {
+    if (await fev('d=>!!d.querySelector(".dk-x-review")')) break;
+    await sleep(300);
+  }
+  await sleep(400);
+  await shot("ws-extraction-1280.png", 1280, 800);
   console.log("workspace captures done");
 } finally {
   server.kill();
