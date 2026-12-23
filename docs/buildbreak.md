@@ -150,6 +150,40 @@ anonymous briefs unchanged, signed-in runs carry the user id and the
 library filters to their briefs. Local `.env.local` points at the dev
 deployment via `npx convex dev` setup.
 
+## Kane on the Sprite + live end-to-end proof (2026-12-23)
+
+The send-path enforcement shipped today could never have fired: the
+Sprite had no kane-cli and no Chrome (`KANE_VERIFY=off` was masking
+their absence). Installed: google-chrome-stable via apt (passwordless
+sudo), `@testmuai/kane-cli` 0.10.21 via bun global (symlinked into
+`~/.local/bin`), auth profile copied from the operator mac
+(`~/.testmuai/kaneai/profiles` — deploy-host copy, treat as sensitive).
+Service env recreated with `KANE_VERIFY` removed; `KANE_AUTO_VERIFY=off`
+kept deliberately — verification on demand/explicit pipeline trigger,
+not per-brief credit burn. Chrome runs headless (`--no-sandbox` not
+required by Kane itself; verified `--headless --dump-dom`).
+
+Separately, Nebius Token Factory EOL'd `nvidia/nemotron-3-super-120b-a12b`
+— every production brief was failing `model_not_found`. Live-catalog
+probe picked `deepseek-ai/DeepSeek-V4.1-Flash-1017` (clean JSON, zero
+reasoning burn); `Nemotron-3_5-Lightning` is the reasoning-model trap,
+GLM-5.3 spends most of budget on reasoning. Catalog probe procedure:
+`curl …/custom_api/<conn>/v1/models` works only from inside the Sprite
+(gateway access policy `name_prefix: doorknock`).
+
+End-to-end proof run-8ddd58af…: audit PASS 6/6 grounding 100% → Kane
+real-browser verification passed (71s, 17.5 credits, Test Manager watch
+link) → verdict persisted via setRunKane → receipt still `match` →
+zero-credential `/evidence/<runId>` renders the full record.
+
+First real digest through the enforced send path (same day): audit PASS
+6/6 → Kane PASS 83s/19.4 credits, zero repairs → digest carries the cost
+line and evidence link, metadata carries the full kane block, verify.sse
+archived. Operational lesson: `sprite exec` sessions drop — an attached
+run died mid-brief with zero artifacts. Operator-triggered runs must be
+nohup-detached (`nohup node scripts/morning-brief.mjs >log 2>&1 &`); one
+more argument for the documented unattended-loop gap.
+
 ## Deploy key (2026-12-23)
 
 CLI account auth proved fragile — the project was created under an
