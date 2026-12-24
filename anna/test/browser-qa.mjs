@@ -781,6 +781,36 @@ try {
     assert.equal(dump.searchCalls.length, 0, "the manual workspace made no search calls");
   });
 
+  await ok("ics file picker: a real file input import reaches review and saves", async () => {
+    await post("/__reset");
+    await cli("open", "about:blank");
+    await cli("open", BASE);
+    await sleep(1600);
+    await ev('[...document.querySelectorAll("#workspace button")].find(b=>b.textContent.trim()==="Import calendar")?.click()');
+    await sleep(400);
+    // the file input is inside the dialog — find its ref via snapshot
+    const snap = await cli("snapshot");
+    const inputLine = snap.split("\n").find((l) => /choose file|\.ics/i.test(l) && /ref=e\d+/.test(l));
+    assert.ok(inputLine, `file input visible in snapshot: ${snap.slice(0, 400)}`);
+    const ref = "@" + inputLine.match(/ref=(e\d+)/)[1];
+    await cli("upload", ref, join(here, "fixtures/import-file-test.ics"));
+    await sleep(600);
+    // choosing the file only stages it — the Review button is what parses
+    await wsClickText('#workspace dialog[open] button', 'Review .ics import');
+    await sleep(500);
+    let reviewText = "";
+    for (let i = 0; i < 20; i += 1) {
+      reviewText = await ev('document.querySelector("#workspace .dk-import-review")?.textContent ?? ""');
+      if (reviewText.includes("Northwind")) break;
+      await sleep(250);
+    }
+    assert.match(reviewText, /Northwind renewal review/, `file import review row: ${reviewText.slice(0, 160)}`);
+    await wsClickText('#workspace .dk-import-review button', 'Save 1 meeting');
+    await sleep(700);
+    const cards = await ev('[...document.querySelectorAll("#workspace .dk-card")].map(c=>c.textContent).join(" | ")');
+    assert.match(cards, /Northwind renewal review/, `meeting saved from file import: ${cards.slice(0, 160)}`);
+  });
+
   await ok("ics re-import: unchanged defaults out, changed updates in place, user content never overwritten", async () => {
     await post("/__reset");
     await cli("open", "about:blank");

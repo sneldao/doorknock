@@ -1,0 +1,12 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Test//Test//EN
+BEGIN:VEVENT
+UID:file-picker-test-1@calendar
+DTSTART:20270108T160000Z
+DTEND:20270108T170000Z
+SUMMARY:Northwind renewal review
+LOCATION:Video call
+DESCRIPTION:Quarterly renewal discussion
+END:VEVENT
+END:VCALENDAR

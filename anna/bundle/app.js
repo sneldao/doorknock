@@ -602,10 +602,14 @@ function showExtractionConfirm({ words, chunks }) {
           "Cost estimate unavailable — the model catalog could not be read. Extraction can't start until pricing is readable. Nothing has been charged.";
         return;
       }
-      // High-usage scenario: every chunk ships its full text; output is
-      // bounded by the cap. Rounded up to tenths — never an underestimate.
-      const inTokens = chunks * estimateTokens("x ".repeat(4500));
-      const outTokens = chunks * 4096;
+      // High-usage scenario, sized from measurement not theory: input is a
+      // full 2000-word chunk plus the prompt overhead; output is priced at
+      // 1.2 tokens per input word — above the densest extraction measured
+      // against a real model (1.06), far below the 4096 theoretical cap
+      // that made this estimate useless. Rounded up to tenths.
+      const chunkWords = 2000;
+      const inTokens = chunks * (estimateTokens("x ".repeat(chunkWords)) + 700);
+      const outTokens = chunks * Math.ceil(chunkWords * 1.2);
       const cu = Math.ceil(((inTokens / 1e6) * pricing.inputCU + (outTokens / 1e6) * pricing.outputCU) * 10) / 10;
       row("Managed searches", "0 — extraction reads only the transcript");
       row("Model calls", `${chunks} extraction part${chunks === 1 ? "" : "s"}`);
