@@ -41,4 +41,19 @@ export default defineSchema({
     createdAt: v.number(),
     updatedAt: v.number(),
   }).index("by_spaceId", ["spaceId"]),
+
+  pilotPromiseFeedback: defineTable({
+    firstChoice: v.string(),
+    finalChoice: v.string(),
+    selectedTeams: v.array(v.string()),
+    availableHours: v.number(),
+    plannedHours: v.number(),
+    fits: v.boolean(),
+    questions: v.array(v.string()),
+    role: v.optional(v.string()),
+    frequency: v.optional(v.string()),
+    reflection: v.optional(v.string()),
+    channel: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_createdAt", ["createdAt"]),
 });

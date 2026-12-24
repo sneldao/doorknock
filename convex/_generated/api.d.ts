@@ -14,6 +14,7 @@ import type * as http from "../http.js";
 import type * as messagingStore from "../messagingStore.js";
 import type * as photon from "../photon.js";
 import type * as photonAgent from "../photonAgent.js";
+import type * as pilotPromise from "../pilotPromise.js";
 import type * as runs from "../runs.js";
 import type * as watchlist from "../watchlist.js";
 
@@ -30,6 +31,7 @@ declare const fullApi: ApiFromModules<{
   messagingStore: typeof messagingStore;
   photon: typeof photon;
   photonAgent: typeof photonAgent;
+  pilotPromise: typeof pilotPromise;
   runs: typeof runs;
   watchlist: typeof watchlist;
 }>;
