@@ -1,0 +1,11 @@
+Morning everyone. Quick sync. So the migration — Priya, where are we?
+Priya: Schema migration is done on staging. I want to run the backfill today and if it's clean we cut over Thursday.
+OK. Are we decided on Thursday or is that tentative?
+Priya: I'd say tentative. Depends on the backfill. If row counts match, Thursday. If not, we slip.
+Right, so Thursday is the plan but not locked. Marcus, the cache invalidation bug —
+Marcus: Fixed in the branch, needs review. Can someone look today?
+I can review it this afternoon.
+Marcus: Thanks. Also we still haven't decided whether to deprecate the v1 endpoints this quarter or next. Product keeps asking.
+Let's not decide that today, we don't have the data. Add it to the list for the planning session.
+Priya: One more thing — the staging database is almost out of disk. Someone needs to either clean up the old snapshots or bump the volume. It's going to block the backfill otherwise.
+I'll bump the volume this morning, that's quick. Anything else? No? Go build.

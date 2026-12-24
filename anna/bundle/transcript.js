@@ -107,7 +107,12 @@ export function renderSegments(segments) {
  *  overlapping by overlapWords so items spanning a boundary survive in at
  *  least one chunk whole. Splits at segment boundaries only — a segment is
  *  never cut mid-sentence. */
-export function chunkSegments(segments, maxWords = 4500, overlapWords = 150) {
+// Chunk size is bounded by the OUTPUT budget, not the input window: measured
+// against a real model (2026-12-23), dense meeting content extracts at ~1
+// output token per input word, and the model call caps at 4096 output tokens.
+// 2000 words leaves 2x density headroom; the old 4500-word default truncated
+// — and a truncated extraction is a total loss of that chunk.
+export function chunkSegments(segments, maxWords = 2000, overlapWords = 150) {
   const segs = segments ?? [];
   if (!segs.length) return [];
   const wc = (s) => s.text.split(/\s+/).filter(Boolean).length;
@@ -146,8 +151,8 @@ export function chunkSegments(segments, maxWords = 4500, overlapWords = 150) {
  *  quote, unknown owners/dates are null — never guessed — and proposals
  *  are not promoted to decisions. */
 export function buildExtractionPrompt(chunkText, meta = {}) {
-  const header = meta.header
-    ? `This is part ${meta.part} of ${meta.parts} of one meeting transcript. Extract only what this part supports.\n`
+  const header = (meta.parts ?? 1) > 1
+    ? `This is part ${meta.part} of ${meta.parts} of one meeting transcript. Extract only what this part supports — do not invent context from parts you cannot see.\n`
     : "";
   return [
     "You are a precise meeting-record extractor. Below is a transcript excerpt from one meeting.",
@@ -163,7 +168,7 @@ export function buildExtractionPrompt(chunkText, meta = {}) {
     "",
     "Rules — every one matters:",
     "1. evidence is a VERBATIM quote copied exactly from the transcript below — the words that support the item. Never paraphrase the evidence. If you cannot quote support, omit the item entirely.",
-    "2. A decision is only \"decided\" when the transcript shows clear agreement or settlement. Suggestions, preferences and tentative directions are \"proposed\".",
+    "2. A decision is only \"decided\" when the transcript shows explicit agreement — direct assent like \"agreed\", \"yes\", \"settled\", or clear settlement. Suggestions, preferences and tentative directions are \"proposed\". Silence or moving on to the next topic is NOT agreement: if one person proposes something — including proposing to defer or postpone — and nobody explicitly agrees, it is \"proposed\".",
     "3. owner is the person explicitly assigned or volunteering. If not stated: null. Never infer an owner from context or seniority.",
     "4. due is a date explicitly stated, normalized to YYYY-MM-DD. Relative dates only count when the transcript or context fixes the reference; otherwise null.",
     "5. questions are issues raised but NOT resolved in the excerpt — not rhetorical questions, not questions that were answered.",
@@ -243,10 +248,36 @@ export function verifyExtraction(extraction, transcriptText) {
   };
 }
 
-/** Merge chunk extractions into one, deduplicating by normalized text —
- *  the overlap between chunks otherwise produces near-duplicate items.
- *  Unverified status dominates: if any copy fails verification, the merged
- *  item is unverified. */
+/** Word-multiset overlap (Dice coefficient) of two evidence quotes. Evidence
+ *  is verbatim transcript text, so two items quoting substantially the same
+ *  span are the same fact — even when the model worded them differently.
+ *  This is the dedup key chunk overlap needs: exact-text matching misses
+ *  reworded duplicates, but the evidence cannot drift without failing
+ *  verification anyway. */
+function evidenceOverlap(a, b) {
+  const words = (s) => normalizeWs(s).toLowerCase().split(" ").filter((w) => w.length > 2);
+  const wa = words(a);
+  const wb = words(b);
+  if (wa.length < 8 || wb.length < 8) return 0; // short quotes: exact-match only, overlap is noise
+  const count = {};
+  for (const w of wa) count[w] = (count[w] ?? 0) + 1;
+  let inter = 0;
+  for (const w of wb) {
+    if (count[w]) {
+      inter += 1;
+      count[w] -= 1;
+    }
+  }
+  return (2 * inter) / (wa.length + wb.length);
+}
+
+/** Merge chunk extractions into one. Two dedup keys: exact normalized text,
+ *  and — within each kind — evidence overlap ≥ 0.5, which catches the
+ *  near-duplicates chunk overlap produces (same fact, reworded, but quoting
+ *  the same transcript span). Kinds never dedupe across each other: a
+ *  decision and an action may legitimately share evidence. Unverified
+ *  status dominates: if any copy fails verification, the merged item is
+ *  unverified. */
 export function mergeExtractions(list) {
   const out = { summary: "", decisions: [], actions: [], questions: [], keyPoints: [] };
   const summaries = [];
@@ -256,7 +287,9 @@ export function mergeExtractions(list) {
     for (const key of ["decisions", "actions", "questions", "keyPoints"]) {
       for (const it of part[key] ?? []) {
         const norm = normalizeWs(it.text).toLowerCase();
-        const existing = out[key].find((x) => normalizeWs(x.text).toLowerCase() === norm);
+        const existing = out[key].find((x) =>
+          normalizeWs(x.text).toLowerCase() === norm ||
+          evidenceOverlap(x.evidence, it.evidence) >= 0.5);
         if (existing) {
           if (it.verified === false) existing.verified = false;
         } else {

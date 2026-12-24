@@ -238,3 +238,45 @@ test("estimateTokens is sane", () => {
   const words = Array.from({ length: 750 }, () => "w").join(" ");
   assert.equal(estimateTokens(words), 1000);
 });
+
+test("merge dedups reworded duplicates by evidence overlap", () => {
+  const a = {
+    summary: "", decisions: [], questions: [],
+    actions: [{ text: "Draft the clarifying questions by Wednesday", owner: "Raj", due: null, evidence: "I will have the clarifying questions drafted by Wednesday and circulate them before anything goes out" }],
+    keyPoints: [],
+  };
+  const b = {
+    summary: "", decisions: [], questions: [],
+    actions: [{ text: "Raj drafts clarifying questions for circulation", owner: "Raj Patel", due: null, evidence: "have the clarifying questions drafted by Wednesday and circulate them before anything goes out" }],
+    keyPoints: [],
+  };
+  const merged = mergeExtractions([a, b]);
+  assert.equal(merged.actions.length, 1, "same evidence span = same action, reworded or not");
+});
+
+test("merge keeps genuinely distinct items that share few evidence words", () => {
+  const a = {
+    summary: "", decisions: [], questions: [],
+    actions: [{ text: "Draft the job description by Friday", owner: "Maria", due: null, evidence: "I will draft the job description this week and have it to you by Friday" }],
+    keyPoints: [],
+  };
+  const b = {
+    summary: "", decisions: [], questions: [],
+    actions: [{ text: "Call the Aldercroft ops lead", owner: "Maria", due: null, evidence: "I will call their ops lead myself this afternoon and walk them through what happened" }],
+    keyPoints: [],
+  };
+  const merged = mergeExtractions([a, b]);
+  assert.equal(merged.actions.length, 2, "different evidence spans survive");
+});
+
+test("merge never dedups across kinds even with shared evidence", () => {
+  const ev = "we agreed I will send the proposal by Friday and that settles the pricing question";
+  const part = {
+    summary: "", questions: [], keyPoints: [],
+    decisions: [{ text: "Pricing settled", status: "decided", evidence: ev }],
+    actions: [{ text: "Send the proposal", owner: null, due: null, evidence: ev }],
+  };
+  const merged = mergeExtractions([part]);
+  assert.equal(merged.decisions.length, 1);
+  assert.equal(merged.actions.length, 1);
+});

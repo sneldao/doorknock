@@ -1,0 +1,90 @@
+00:00:33
+Dana Whitfield: Morning everyone. We have forty-five minutes. Three things today: the Q3 numbers, the roadmap slips, and the Henderson renewal. Lets start with the numbers.
+00:01:13
+Raj Patel: Revenue came in at 2.31 million against a plan of 2.4, so we are 4 percent under. The miss is almost entirely the West region, everything else is on or ahead of plan.
+00:02:11
+Maria Santos: Do we know what happened in West?
+00:03:05
+Raj Patel: Two deals slipped out of the quarter. Both are still alive — neither is lost — but procurement pushed them into Q4.
+00:03:33
+Dana Whitfield: So the question is whether West is a one-off timing thing or a pattern. We have had three soft quarters there in a row now.
+00:04:18
+James Kim: I looked at the pipeline coverage. West is at 1.8x coverage for Q4, which is genuinely thin. Everywhere else is above 3x.
+00:04:43
+Dana Whitfield: That thin coverage is the real problem then. What do we do about it?
+00:05:31
+Maria Santos: I think we need a dedicated enterprise rep for West. We have been covering it out of the central pod and it shows.
+00:06:25
+James Kim: Agreed, I have been saying this since August.
+00:07:13
+Dana Whitfield: Are we all aligned on hiring a dedicated West enterprise rep? Raj?
+00:08:03
+Raj Patel: Yes, if finance signs off the headcount. The business case writes itself at 1.8x coverage.
+00:08:38
+Dana Whitfield: OK, settled — we hire a dedicated enterprise rep for West, conditional on finance sign-off. Maria, can you own the hiring process?
+00:09:14
+Maria Santos: Yes. I will draft the job description this week and have it to you by Friday.
+00:09:53
+Dana Whitfield: Good. And Raj, I want the West pipeline review done properly — a full scrub.
+00:10:14
+Raj Patel: I will run the full West pipeline scrub and present findings at the next review, that gives me two weeks.
+00:10:40
+Dana Whitfield: Next — the roadmap. James, the analytics module slipped again.
+00:11:03
+James Kim: It did. We are now six weeks behind the original date. The honest reason is we underestimated the data-model migration, and I take responsibility for that estimate.
+00:11:29
+Dana Whitfield: What are our options?
+00:11:49
+James Kim: I see three. One: ship the analytics module without the custom report builder, which saves maybe four weeks. Two: pull two engineers off the mobile refresh, which I do not recommend. Three: accept the slip and communicate it.
+00:12:09
+Maria Santos: Customers have been asking about the report builder specifically. Cutting it guts the feature.
+00:12:50
+Raj Patel: From the revenue side, the slip matters less than shipping something half-baked. Nobody expands because we shipped a weak analytics module on time.
+00:13:38
+Dana Whitfield: So maybe we should consider shipping without the report builder as an intermediate step, then adding it in a fast follow?
+00:14:21
+James Kim: I would not want to commit to that today. I need to look at what the fast follow would actually cost in engineering terms.
+00:15:18
+Dana Whitfield: Fair — lets not decide that now. James, come back with the cost of both options at the next review and we decide then.
+00:15:39
+James Kim: Yes, I can have the comparison ready in a week.
+00:16:18
+Maria Santos: One question I do not think we have answered — what do we tell the customers who were promised analytics this quarter? There are at least four in that position.
+00:16:41
+Dana Whitfield: That is genuinely open. I do not want to improvise the answer in this meeting.
+00:17:17
+Dana Whitfield: Last item, and we have about twelve minutes — the Henderson renewal.
+00:18:06
+Raj Patel: Henderson is up for renewal in six weeks. They are our second-largest account at 340 thousand a year, and there is real churn risk.
+00:18:38
+Maria Santos: What is driving the risk?
+00:19:08
+Raj Patel: Their new CFO is doing a vendor review across the board. Nothing personal — we have good relationships with the team — but she is benchmarking everything.
+00:19:40
+James Kim: Do they use the analytics we just talked about slipping? Because that would be unfortunate timing.
+00:20:21
+Raj Patel: They are one of the four accounts waiting on it, yes.
+00:21:16
+Dana Whitfield: Right. So the renewal conversation cannot wait for the analytics question to resolve itself. What is the play?
+00:21:38
+Maria Santos: I think we go in early with a multi-year offer and a price hold. Waiting until the six-week mark signals we are reactive.
+00:21:58
+Raj Patel: I agree with going early. On the price hold I am less sure — we planned the 8 percent uplift for this renewal.
+00:22:39
+Dana Whitfield: Could we do a smaller uplift, or trade the uplift for a longer term?
+00:23:07
+Raj Patel: A two-year term at 4 percent instead of one year at 8 — the math is roughly neutral for us and it gives the CFO a win on vendor consolidation.
+00:24:02
+Maria Santos: I like that. It also takes them out of the benchmarking cycle for two years.
+00:24:48
+Dana Whitfield: Are we agreed — we approach Henderson early with a two-year renewal at a 4 percent uplift?
+00:25:40
+Raj Patel: Yes, agreed.
+00:26:34
+Maria Santos: Agreed.
+00:27:14
+Dana Whitfield: Settled then. Raj, you own the Henderson conversation — when do you want to reach out?
+00:27:47
+Raj Patel: This week. I will draft the renewal proposal by Thursday and share it with Dana before it goes out.
+00:28:16
+Dana Whitfield: Perfect. That is time. West hire, analytics comparison, Henderson proposal — see everyone next week.

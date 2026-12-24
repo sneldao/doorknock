@@ -1,0 +1,36 @@
+00:00:02
+Ava Reyes: Thanks for making time, Tom. How was the trip back from Chicago?
+00:00:09
+Tom Okafor: Long, but fine. Listen, we have forty minutes, so maybe we jump straight into the pilot scope.
+00:00:18
+Ava Reyes: Agreed. So we have been thinking about what the pilot should cover, and our strong preference is settlement reconciliation only, not payouts.
+00:00:31
+Tom Okafor: That works for us. Payouts touches treasury approvals on your side anyway, so narrowing to reconciliation makes the pilot much easier to approve.
+00:00:44
+Ava Reyes: OK so we are agreed then — the pilot covers settlement reconciliation only, and payouts are out of scope for phase one.
+00:00:52
+Tom Okafor: Yes, agreed.
+00:01:05
+Ava Reyes: Now, looking further out — maybe we could expand to payouts in a phase two, once the reconciliation piece is proven?
+00:01:15
+Tom Okafor: Possibly, yes. I would not want to commit to that today though. Let's see how the pilot goes and revisit in the new year.
+00:01:24
+Ava Reyes: Fair enough.
+00:01:40
+Tom Okafor: On commercials — I will send you the revised tier-two pricing proposal by Friday. It reflects the narrower scope we just discussed.
+00:01:52
+Ava Reyes: Perfect. And on our side, I will share the security documentation pack with your team early next week, so procurement has everything they need.
+00:02:10
+Tom Okafor: Great. One thing I still don't know — what volume commitment do you need from us for tier-two pricing to apply? Is there a minimum?
+00:02:22
+Ava Reyes: That's honestly still open internally. I think there is a floor but I don't want to quote a number until finance confirms.
+00:02:35
+Tom Okafor: Understood. Realistically we would need that commitment conversation before end of quarter, because tier-two is what makes the business case work for us.
+00:02:48
+Ava Reyes: Noted. Was there anything on the integration side? Your engineers asked about webhook retries last time.
+00:03:01
+Tom Okafor: Right — they were satisfied with the answer from your team, actually. The retry semantics are documented well enough. No action needed there.
+00:03:15
+Ava Reyes: Good to hear. OK, I think we are in good shape. Talk Friday once the proposal lands.
+00:03:22
+Tom Okafor: Thanks Ava. Bye.
